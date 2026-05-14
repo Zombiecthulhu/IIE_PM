@@ -1,0 +1,6 @@
+{
+  "buildCommand": "bash tool/vercel_build.sh",
+  "outputDirectory": "build/web",
+  "installCommand": "echo \"install handled in build script\"",
+  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+}
