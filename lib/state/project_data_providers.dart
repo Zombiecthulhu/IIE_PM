@@ -8,6 +8,8 @@ import '../data/documents_repository.dart';
 import '../data/punchlist_repository.dart';
 import '../data/quotes_repository.dart';
 import '../data/time_repository.dart';
+import '../data/toolbox_talk_topics_repository.dart';
+import '../data/toolbox_talks_repository.dart';
 import '../models/calendar_event.dart';
 import '../models/contact.dart';
 import '../models/daily_report.dart';
@@ -16,6 +18,8 @@ import '../models/document_folder.dart';
 import '../models/punchlist_item.dart';
 import '../models/quote.dart';
 import '../models/time_entry_line.dart';
+import '../models/toolbox_talk.dart';
+import '../models/toolbox_talk_topic.dart';
 
 /// All `FutureProvider.family<List<T>, int projectId>` declarations live here
 /// so individual tab files don't need to import six different providers.
@@ -53,6 +57,15 @@ final quotesByProjectProvider =
 final punchlistByProjectProvider =
     FutureProvider.family<List<PunchlistItem>, int>((ref, id) {
   return ref.watch(punchlistRepositoryProvider).fetchByProject(id);
+});
+
+final toolboxTalksByProjectProvider =
+    FutureProvider.family<List<ToolboxTalk>, int>((ref, id) {
+  return ref.watch(toolboxTalksRepositoryProvider).fetchByProject(id);
+});
+
+final toolboxTalkTopicsProvider = FutureProvider<List<ToolboxTalkTopic>>((ref) {
+  return ref.watch(toolboxTalkTopicsRepositoryProvider).fetchActive();
 });
 
 /// Contacts are filtered by the project's Client (Company) link, not a

@@ -53,14 +53,19 @@ class _SelectProjectDialogState extends ConsumerState<SelectProjectDialog> {
   @override
   Widget build(BuildContext context) {
     final async = ref.watch(projectsProvider);
+    final size = MediaQuery.sizeOf(context);
+    final maxH = (size.height - 32).clamp(320.0, 680.0);
 
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       insetPadding: AppBreakpoints.dialogInsets(context),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 760, maxHeight: 680),
+        constraints: BoxConstraints(
+          maxWidth: AppBreakpoints.dialogMaxWidth(context).clamp(280.0, 760.0),
+          maxHeight: maxH,
+        ),
         child: Column(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: MainAxisSize.max,
           children: [
             _Header(onClose: () => Navigator.of(context).pop()),
             Padding(
@@ -231,44 +236,54 @@ class _Toolbar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final narrow = AppBreakpoints.isPhone(MediaQuery.sizeOf(context).width);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              const Icon(Icons.sort, size: 14, color: AppColors.textSecondary),
-              const SizedBox(width: 6),
-              const Text('Sort:',
-                  style: TextStyle(
-                      fontSize: 11.5,
-                      color: AppColors.textSecondary,
-                      fontWeight: FontWeight.w600)),
-              const SizedBox(width: 6),
-              DropdownButtonHideUnderline(
-                child: DropdownButton<_SortMode>(
-                  value: sort,
-                  isDense: true,
-                  borderRadius: BorderRadius.circular(6),
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.navy,
+          if (narrow) ...[
+            Row(
+              children: [
+                const Icon(Icons.sort,
+                    size: 14, color: AppColors.textSecondary),
+                const SizedBox(width: 6),
+                const Text('Sort:',
+                    style: TextStyle(
+                        fontSize: 11.5,
+                        color: AppColors.textSecondary,
+                        fontWeight: FontWeight.w600)),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: DropdownButtonHideUnderline(
+                    child: DropdownButton<_SortMode>(
+                      value: sort,
+                      isDense: true,
+                      isExpanded: true,
+                      borderRadius: BorderRadius.circular(6),
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.navy,
+                      ),
+                      icon: const Icon(Icons.expand_more,
+                          size: 16, color: AppColors.navy),
+                      items: [
+                        for (final m in _SortMode.values)
+                          DropdownMenuItem(value: m, child: Text(m.label)),
+                      ],
+                      onChanged: (v) {
+                        if (v != null) onSort(v);
+                      },
+                    ),
                   ),
-                  icon: const Icon(Icons.expand_more,
-                      size: 16, color: AppColors.navy),
-                  items: [
-                    for (final m in _SortMode.values)
-                      DropdownMenuItem(value: m, child: Text(m.label)),
-                  ],
-                  onChanged: (v) {
-                    if (v != null) onSort(v);
-                  },
                 ),
-              ),
-              const Spacer(),
-              Text(
+              ],
+            ),
+            const SizedBox(height: 4),
+            Align(
+              alignment: Alignment.centerRight,
+              child: Text(
                 shownCount == totalCount
                     ? '$totalCount projects'
                     : '$shownCount of $totalCount',
@@ -278,8 +293,53 @@ class _Toolbar extends StatelessWidget {
                   fontWeight: FontWeight.w600,
                 ),
               ),
-            ],
-          ),
+            ),
+          ] else
+            Row(
+              children: [
+                const Icon(Icons.sort,
+                    size: 14, color: AppColors.textSecondary),
+                const SizedBox(width: 6),
+                const Text('Sort:',
+                    style: TextStyle(
+                        fontSize: 11.5,
+                        color: AppColors.textSecondary,
+                        fontWeight: FontWeight.w600)),
+                const SizedBox(width: 6),
+                DropdownButtonHideUnderline(
+                  child: DropdownButton<_SortMode>(
+                    value: sort,
+                    isDense: true,
+                    borderRadius: BorderRadius.circular(6),
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.navy,
+                    ),
+                    icon: const Icon(Icons.expand_more,
+                        size: 16, color: AppColors.navy),
+                    items: [
+                      for (final m in _SortMode.values)
+                        DropdownMenuItem(value: m, child: Text(m.label)),
+                    ],
+                    onChanged: (v) {
+                      if (v != null) onSort(v);
+                    },
+                  ),
+                ),
+                const Spacer(),
+                Text(
+                  shownCount == totalCount
+                      ? '$totalCount projects'
+                      : '$shownCount of $totalCount',
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    color: AppColors.textSecondary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
           if (statuses.isNotEmpty) ...[
             const SizedBox(height: 8),
             SizedBox(
@@ -381,90 +441,127 @@ class _ProjectRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final narrow = AppBreakpoints.isPhone(MediaQuery.sizeOf(context).width);
     return InkWell(
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
+        padding: EdgeInsets.symmetric(
+          horizontal: narrow ? 12 : 16,
+          vertical: 10,
+        ),
+        child: narrow ? _narrowLayout() : _wideLayout(),
+      ),
+    );
+  }
+
+  Widget _wideLayout() {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        _jobNumberBox(width: 96),
+        const SizedBox(width: 14),
+        Expanded(child: _titleBlock()),
+        const SizedBox(width: 8),
+        if (project.status.isNotEmpty) _statusChip(),
+        const SizedBox(width: 4),
+        const Icon(Icons.chevron_right,
+            size: 18, color: AppColors.textSecondary),
+      ],
+    );
+  }
+
+  Widget _narrowLayout() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              width: 96,
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-              decoration: BoxDecoration(
-                color: AppColors.navy.withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(
-                    color: AppColors.navy.withValues(alpha: 0.2)),
-              ),
-              alignment: Alignment.center,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  project.projectNumber.isEmpty
-                      ? '—'
-                      : project.projectNumber,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w900,
-                    fontSize: 16,
-                    color: AppColors.navy,
-                    letterSpacing: 0.4,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    project.name.isEmpty ? '(no name)' : project.name,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 13.5,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    '${project.clientDisplay}   ·   PM: ${project.pmDisplay}',
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 11.5,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            if (project.status.isNotEmpty)
-              Container(
-                padding: const EdgeInsets.symmetric(
-                    horizontal: 6, vertical: 3),
-                decoration: BoxDecoration(
-                  color: _statusColor(project.status).withValues(alpha: 0.12),
-                  border: Border.all(
-                      color:
-                          _statusColor(project.status).withValues(alpha: 0.4)),
-                  borderRadius: BorderRadius.circular(4),
-                ),
-                child: Text(
-                  project.status,
-                  style: TextStyle(
-                    color: _statusColor(project.status),
-                    fontWeight: FontWeight.w700,
-                    fontSize: 10.5,
-                  ),
-                ),
-              ),
-            const SizedBox(width: 4),
+            _jobNumberBox(width: 72),
+            const SizedBox(width: 10),
+            Expanded(child: _titleBlock()),
             const Icon(Icons.chevron_right,
                 size: 18, color: AppColors.textSecondary),
           ],
+        ),
+        if (project.status.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Align(alignment: Alignment.centerLeft, child: _statusChip()),
+        ],
+      ],
+    );
+  }
+
+  Widget _jobNumberBox({required double width}) {
+    return Container(
+      width: width,
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+      decoration: BoxDecoration(
+        color: AppColors.navy.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: AppColors.navy.withValues(alpha: 0.2)),
+      ),
+      alignment: Alignment.center,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          project.projectNumber.isEmpty ? '—' : project.projectNumber,
+          style: const TextStyle(
+            fontWeight: FontWeight.w900,
+            fontSize: 16,
+            color: AppColors.navy,
+            letterSpacing: 0.4,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _titleBlock() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          project.name.isEmpty ? '(no name)' : project.name,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            fontWeight: FontWeight.w700,
+            fontSize: 13.5,
+            color: AppColors.textPrimary,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          '${project.clientDisplay}   ·   PM: ${project.pmDisplay}',
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            fontSize: 11.5,
+            color: AppColors.textSecondary,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _statusChip() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+      decoration: BoxDecoration(
+        color: _statusColor(project.status).withValues(alpha: 0.12),
+        border: Border.all(
+            color: _statusColor(project.status).withValues(alpha: 0.4)),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(
+        project.status,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          color: _statusColor(project.status),
+          fontWeight: FontWeight.w700,
+          fontSize: 10.5,
         ),
       ),
     );

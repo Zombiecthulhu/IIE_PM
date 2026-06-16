@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/layout_breakpoints.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/project.dart';
 import '../../models/punchlist_item.dart';
@@ -61,76 +62,123 @@ class _PunchlistModulePageState extends ConsumerState<PunchlistModulePage> {
             return Project.compareByJobNumberThenName(ap, bp);
           });
 
-        return SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Wrap(
-                    spacing: 10,
-                    runSpacing: 8,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.playlist_add_check_circle_outlined,
-                            size: 16,
-                            color: AppColors.navy,
-                          ),
-                          SizedBox(width: 8),
-                          Text(
-                            'Punchlist',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w800,
-                              fontSize: 14,
+        return LayoutBuilder(
+          builder: (context, c) {
+            final phone = AppBreakpoints.isPhone(c.maxWidth);
+            final pad = AppBreakpoints.pageHorizontalPadding(c.maxWidth);
+            return SingleChildScrollView(
+              padding: EdgeInsets.all(pad),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: phone
+                          ? Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                const _PunchlistTitle(),
+                                const SizedBox(height: 8),
+                                TextField(
+                                  decoration: const InputDecoration(
+                                    hintText:
+                                        'Search title, location, assignee…',
+                                    prefixIcon: Icon(Icons.search, size: 18),
+                                    isDense: true,
+                                  ),
+                                  onChanged: (v) =>
+                                      setState(() => _query = v.trim()),
+                                ),
+                                const SizedBox(height: 8),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: DropdownButton<String>(
+                                        isExpanded: true,
+                                        value: _status,
+                                        items: const [
+                                          DropdownMenuItem(
+                                              value: 'All', child: Text('All')),
+                                          DropdownMenuItem(
+                                              value: 'Open',
+                                              child: Text('Open')),
+                                          DropdownMenuItem(
+                                            value: 'In Progress',
+                                            child: Text('In Progress'),
+                                          ),
+                                          DropdownMenuItem(
+                                            value: 'Complete',
+                                            child: Text('Complete'),
+                                          ),
+                                        ],
+                                        onChanged: (v) =>
+                                            setState(() => _status = v ?? 'All'),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      '${filtered.length} of ${rows.length}',
+                                      style: const TextStyle(
+                                        fontSize: 11.5,
+                                        color: AppColors.textSecondary,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            )
+                          : Wrap(
+                              spacing: 10,
+                              runSpacing: 8,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                const _PunchlistTitle(),
+                                SizedBox(
+                                  width: 280,
+                                  child: TextField(
+                                    decoration: const InputDecoration(
+                                      hintText:
+                                          'Search title, location, assignee…',
+                                      prefixIcon: Icon(Icons.search, size: 18),
+                                      isDense: true,
+                                    ),
+                                    onChanged: (v) =>
+                                        setState(() => _query = v.trim()),
+                                  ),
+                                ),
+                                DropdownButton<String>(
+                                  value: _status,
+                                  items: const [
+                                    DropdownMenuItem(
+                                        value: 'All', child: Text('All')),
+                                    DropdownMenuItem(
+                                        value: 'Open', child: Text('Open')),
+                                    DropdownMenuItem(
+                                      value: 'In Progress',
+                                      child: Text('In Progress'),
+                                    ),
+                                    DropdownMenuItem(
+                                      value: 'Complete',
+                                      child: Text('Complete'),
+                                    ),
+                                  ],
+                                  onChanged: (v) =>
+                                      setState(() => _status = v ?? 'All'),
+                                ),
+                                Text(
+                                  '${filtered.length} of ${rows.length}',
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    color: AppColors.textSecondary,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
                             ),
-                          ),
-                        ],
-                      ),
-                      SizedBox(
-                        width: 280,
-                        child: TextField(
-                          decoration: const InputDecoration(
-                            hintText: 'Search title, location, assignee…',
-                            prefixIcon: Icon(Icons.search, size: 18),
-                            isDense: true,
-                          ),
-                          onChanged: (v) => setState(() => _query = v.trim()),
-                        ),
-                      ),
-                      DropdownButton<String>(
-                        value: _status,
-                        items: const [
-                          DropdownMenuItem(value: 'All', child: Text('All')),
-                          DropdownMenuItem(value: 'Open', child: Text('Open')),
-                          DropdownMenuItem(
-                            value: 'In Progress',
-                            child: Text('In Progress'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'Complete',
-                            child: Text('Complete'),
-                          ),
-                        ],
-                        onChanged: (v) => setState(() => _status = v ?? 'All'),
-                      ),
-                      Text(
-                        '${filtered.length} of ${rows.length}',
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          color: AppColors.textSecondary,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
-                ),
-              ),
               const SizedBox(height: 12),
               if (projectIds.isEmpty)
                 const EmptyState(
@@ -153,7 +201,35 @@ class _PunchlistModulePageState extends ConsumerState<PunchlistModulePage> {
             ],
           ),
         );
+          },
+        );
       },
+    );
+  }
+}
+
+class _PunchlistTitle extends StatelessWidget {
+  const _PunchlistTitle();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          Icons.playlist_add_check_circle_outlined,
+          size: 16,
+          color: AppColors.navy,
+        ),
+        SizedBox(width: 8),
+        Text(
+          'Punchlist',
+          style: TextStyle(
+            fontWeight: FontWeight.w800,
+            fontSize: 14,
+          ),
+        ),
+      ],
     );
   }
 }

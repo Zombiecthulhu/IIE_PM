@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Identifies the 10 left-sidebar tabs on the Project Page.
+/// Identifies the left-sidebar tabs on the Project Page.
 enum ProjectTab {
   summary('Summary', Icons.dashboard_outlined),
   details('Details', Icons.info_outline),
@@ -13,7 +13,8 @@ enum ProjectTab {
   contacts('Contacts', Icons.contacts_outlined),
   punchlist('Punchlist', Icons.playlist_add_check_circle_outlined),
   schedule('Schedule', Icons.calendar_month_outlined),
-  reports('Reports', Icons.assessment_outlined);
+  reports('Reports', Icons.assessment_outlined),
+  tools('Tools', Icons.build_outlined);
 
   const ProjectTab(this.label, this.icon);
 

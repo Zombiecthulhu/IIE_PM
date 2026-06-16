@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/layout_breakpoints.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/equipment.dart';
 import '../../models/fuel_card.dart';
@@ -26,47 +27,71 @@ class _FleetPageState extends ConsumerState<FleetPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-          child: Row(
-            children: [
-              const Icon(Icons.local_shipping_outlined,
-                  size: 16, color: AppColors.navy),
-              const SizedBox(width: 8),
-              const Text('Fleet',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 14,
-                    color: AppColors.textPrimary,
-                  )),
-              const Spacer(),
-              SegmentedButton<_FleetTab>(
-                segments: const [
-                  ButtonSegment(
-                    value: _FleetTab.trucks,
-                    icon: Icon(Icons.local_shipping_outlined, size: 14),
-                    label: Text('Trucks',
-                        style: TextStyle(fontSize: 11.5)),
-                  ),
-                  ButtonSegment(
-                    value: _FleetTab.equipment,
-                    icon: Icon(Icons.handyman_outlined, size: 14),
-                    label: Text('Equipment',
-                        style: TextStyle(fontSize: 11.5)),
-                  ),
-                  ButtonSegment(
-                    value: _FleetTab.fuelCards,
-                    icon: Icon(Icons.credit_card, size: 14),
-                    label: Text('Fuel Cards',
-                        style: TextStyle(fontSize: 11.5)),
-                  ),
-                ],
-                selected: {_tab},
-                onSelectionChanged: (s) =>
-                    setState(() => _tab = s.first),
-              ),
-            ],
-          ),
+        LayoutBuilder(
+          builder: (context, c) {
+            final phone = AppBreakpoints.isPhone(c.maxWidth);
+            final pad = AppBreakpoints.pageHorizontalPadding(c.maxWidth);
+            final segments = SegmentedButton<_FleetTab>(
+              segments: const [
+                ButtonSegment(
+                  value: _FleetTab.trucks,
+                  icon: Icon(Icons.local_shipping_outlined, size: 14),
+                  label: Text('Trucks', style: TextStyle(fontSize: 11.5)),
+                ),
+                ButtonSegment(
+                  value: _FleetTab.equipment,
+                  icon: Icon(Icons.handyman_outlined, size: 14),
+                  label: Text('Equipment', style: TextStyle(fontSize: 11.5)),
+                ),
+                ButtonSegment(
+                  value: _FleetTab.fuelCards,
+                  icon: Icon(Icons.credit_card, size: 14),
+                  label: Text('Fuel Cards', style: TextStyle(fontSize: 11.5)),
+                ),
+              ],
+              selected: {_tab},
+              onSelectionChanged: (s) => setState(() => _tab = s.first),
+            );
+            return Padding(
+              padding: EdgeInsets.fromLTRB(pad, 16, pad, 8),
+              child: phone
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const Row(
+                          children: [
+                            Icon(Icons.local_shipping_outlined,
+                                size: 16, color: AppColors.navy),
+                            SizedBox(width: 8),
+                            Text('Fleet',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 14,
+                                  color: AppColors.textPrimary,
+                                )),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        segments,
+                      ],
+                    )
+                  : Row(
+                      children: [
+                        const Icon(Icons.local_shipping_outlined,
+                            size: 16, color: AppColors.navy),
+                        const SizedBox(width: 8),
+                        const Text('Fleet',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 14,
+                              color: AppColors.textPrimary,
+                            )),
+                        const Spacer(),
+                        segments,
+                      ],
+                    ),
+            );
+          },
         ),
         Expanded(
           child: switch (_tab) {

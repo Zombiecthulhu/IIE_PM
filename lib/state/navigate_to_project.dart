@@ -1,9 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/project.dart';
+import 'auth_session_notifier.dart';
 import 'active_module_provider.dart';
 import 'active_project_provider.dart';
 import 'active_tab_provider.dart';
+import 'project_tab_permissions.dart';
 
 /// Activates [project] in the project workspace at the given [tab] and clears
 /// any active cross-project module page. Used by drill-throughs from Module
@@ -15,5 +17,6 @@ void navigateToProjectTab(
 }) {
   ref.read(activeModuleProvider.notifier).state = null;
   ref.read(activeProjectProvider.notifier).state = project;
-  ref.read(activeTabProvider.notifier).state = tab;
+  final auth = ref.read(authNotifierProvider);
+  ref.read(activeTabProvider.notifier).state = effectiveProjectTab(tab, auth);
 }

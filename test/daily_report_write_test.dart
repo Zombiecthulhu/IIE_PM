@@ -1,15 +1,67 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:iie_pm/data/daily_reports_repository.dart';
+import 'package:iie_pm/data/weather_repository.dart';
+import 'package:iie_pm/features/modules/timekeeping/field_sign_in_support.dart';
 import 'package:iie_pm/features/project/widgets/daily_report_form.dart';
 import 'package:iie_pm/models/daily_report.dart';
 import 'package:iie_pm/models/employee.dart';
+import 'package:iie_pm/models/weather.dart';
 import 'package:iie_pm/state/cross_project_providers.dart';
 import 'package:iie_pm/state/project_data_providers.dart';
 
+import 'auth_test_bypass.dart';
 import 'test_helpers.dart';
+
+class _FakeWeatherRepository extends WeatherRepository {
+  _FakeWeatherRepository({this.location}) : super(dio: Dio());
+
+  final WeatherLocation? location;
+
+  @override
+  Future<WeatherLocation?> searchProjectLocation({
+    required String city,
+    required String state,
+  }) async =>
+      location;
+
+  @override
+  Future<WeatherForecast> fetchForecast(WeatherLocation loc, {int days = 5}) async {
+    return WeatherForecast(
+      temperatureF: 78,
+      apparentF: 80,
+      humidity: 55,
+      windMph: 8,
+      weatherCode: 2,
+      isDay: true,
+      observedAt: DateTime.now(),
+      daily: const [],
+    );
+  }
+}
+
+String _todayYmd() {
+  final n = DateTime.now();
+  return '${n.year.toString().padLeft(4, '0')}-'
+      '${n.month.toString().padLeft(2, '0')}-'
+      '${n.day.toString().padLeft(2, '0')}';
+}
+
+List<Override> _formOverrides({
+  required DailyReportsRepository repo,
+  WeatherRepository? weather,
+}) => [
+      ...authTestBypassOverrides,
+      dailyReportsRepositoryProvider.overrideWithValue(repo),
+      allEmployeesProvider.overrideWith((_) async => const []),
+      weatherRepositoryProvider.overrideWithValue(
+        weather ?? _FakeWeatherRepository(),
+      ),
+      signInsForDateProvider(_todayYmd()).overrideWith((_) async => []),
+    ];
 
 class _FakeRepo implements DailyReportsRepository {
   _FakeRepo({this.shouldFail = false});
@@ -94,6 +146,42 @@ void main() {
   });
 
   group('DailyReportFormDialog', () {
+    testWidgets('prefills weather from project location when geocoding succeeds',
+        (tester) async {
+      tester.view.physicalSize = const Size(900, 1100);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final repo = _FakeRepo();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: _formOverrides(
+            repo: repo,
+            weather: _FakeWeatherRepository(
+              location: const WeatherLocation(
+                name: 'Brunswick',
+                admin1: 'Georgia',
+                country: 'United States',
+                latitude: 31.15,
+                longitude: -81.5,
+              ),
+            ),
+          ),
+          child: MaterialApp(
+            home: Scaffold(
+              body: DailyReportFormDialog(
+                project: mkProject(city: 'Brunswick', state: 'Georgia'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Partly cloudy'), findsOneWidget);
+      expect(find.text('78°F'), findsOneWidget);
+    });
+
     testWidgets('blocks submit when "Work Performed" is blank',
         (tester) async {
       tester.view.physicalSize = const Size(900, 1100);
@@ -103,10 +191,7 @@ void main() {
       final repo = _FakeRepo();
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [
-            dailyReportsRepositoryProvider.overrideWithValue(repo),
-            allEmployeesProvider.overrideWith((_) async => const []),
-          ],
+          overrides: _formOverrides(repo: repo),
           child: MaterialApp(
             home: Scaffold(
               body: DailyReportFormDialog(project: mkProject()),
@@ -137,7 +222,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            dailyReportsRepositoryProvider.overrideWithValue(repo),
+            ..._formOverrides(repo: repo),
             allEmployeesProvider.overrideWith((_) async => [
                   const Employee(
                     id: 101,
@@ -150,7 +235,6 @@ void main() {
                     active: true,
                   ),
                 ]),
-            // Spy on the reports invalidation by reading after submit.
             reportsByProjectProvider(749).overrideWith((_) async => const []),
           ],
           child: MaterialApp(
@@ -197,10 +281,7 @@ void main() {
       final repo = _FakeRepo(shouldFail: true);
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [
-            dailyReportsRepositoryProvider.overrideWithValue(repo),
-            allEmployeesProvider.overrideWith((_) async => const []),
-          ],
+          overrides: _formOverrides(repo: repo),
           child: MaterialApp(
             home: Scaffold(
               body: DailyReportFormDialog(project: mkProject()),

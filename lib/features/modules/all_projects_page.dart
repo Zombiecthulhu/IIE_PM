@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/layout_breakpoints.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/project.dart';
 import '../../state/active_tab_provider.dart';
@@ -51,52 +52,74 @@ class _AllProjectsPageState extends ConsumerState<AllProjectsPage> {
         }
         final list = filtered.toList();
 
-        return SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _Toolbar(
-                statuses: statuses,
-                selectedStatus: _statusFilter,
-                onStatus: (s) => setState(() => _statusFilter = s),
-                query: _query,
-                onQuery: (v) =>
-                    setState(() => _query = v.trim().toLowerCase()),
-                shown: list.length,
-                total: all.length,
-              ),
-              const SizedBox(height: 12),
-              if (list.isEmpty)
-                const EmptyState(
-                  icon: Icons.search_off_outlined,
-                  title: 'No projects match your filter',
-                )
-              else
-                Card(
-                  child: Column(
-                    children: [
-                      const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 12),
-                        child: _Header(),
-                      ),
-                      const Divider(height: 1),
-                      for (var i = 0; i < list.length; i++) ...[
-                        if (i > 0) const Divider(height: 1),
-                        _Row(
-                          project: list[i],
-                          onTap: () => navigateToProjectTab(
-                            ref,
-                            list[i],
-                            tab: ProjectTab.summary,
-                          ),
-                        ),
-                      ],
-                    ],
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final phone = AppBreakpoints.isPhone(constraints.maxWidth);
+            final hPad = AppBreakpoints.pageHorizontalPadding(constraints.maxWidth);
+            return SingleChildScrollView(
+              padding: EdgeInsets.all(hPad),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _Toolbar(
+                    statuses: statuses,
+                    selectedStatus: _statusFilter,
+                    onStatus: (s) => setState(() => _statusFilter = s),
+                    query: _query,
+                    onQuery: (v) =>
+                        setState(() => _query = v.trim().toLowerCase()),
+                    shown: list.length,
+                    total: all.length,
                   ),
-                ),
-            ],
-          ),
+                  const SizedBox(height: 12),
+                  if (list.isEmpty)
+                    const EmptyState(
+                      icon: Icons.search_off_outlined,
+                      title: 'No projects match your filter',
+                    )
+                  else if (phone)
+                    Column(
+                      children: [
+                        for (var i = 0; i < list.length; i++) ...[
+                          if (i > 0) const SizedBox(height: 8),
+                          _ProjectCard(
+                            project: list[i],
+                            onTap: () => navigateToProjectTab(
+                              ref,
+                              list[i],
+                              tab: ProjectTab.summary,
+                            ),
+                          ),
+                        ],
+                      ],
+                    )
+                  else
+                    Card(
+                      child: Column(
+                        children: [
+                          const Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 12),
+                            child: _Header(),
+                          ),
+                          const Divider(height: 1),
+                          for (var i = 0; i < list.length; i++) ...[
+                            if (i > 0) const Divider(height: 1),
+                            _Row(
+                              project: list[i],
+                              onTap: () => navigateToProjectTab(
+                                ref,
+                                list[i],
+                                tab: ProjectTab.summary,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            );
+          },
         );
       },
     );
@@ -249,6 +272,114 @@ class _Header extends StatelessWidget {
                   textAlign: TextAlign.right, style: style)),
           SizedBox(width: 28),
         ],
+      ),
+    );
+  }
+}
+
+class _ProjectCard extends StatelessWidget {
+  const _ProjectCard({required this.project, required this.onTap});
+  final Project project;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final budgetVsActual = project.budgetedHours == 0
+        ? 0.0
+        : (project.actualHours / project.budgetedHours)
+            .clamp(0, 1)
+            .toDouble();
+    return Card(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(4),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      project.projectNumber.isEmpty
+                          ? '—'
+                          : project.projectNumber,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w900,
+                        fontSize: 15,
+                        color: AppColors.navy,
+                      ),
+                    ),
+                  ),
+                  if (project.status.isNotEmpty)
+                    TagChip(
+                      text: project.status,
+                      color: _Row._statusColor(project.status),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                project.name.isEmpty ? '(no name)' : project.name,
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              if (project.clientDisplay.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
+                  project.clientDisplay,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+              if (project.pmDisplay.isNotEmpty) ...[
+                const SizedBox(height: 2),
+                Text(
+                  'PM: ${project.pmDisplay}',
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Text(
+                    '${project.actualHours} / ${project.budgetedHours} hrs',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(2),
+                      child: LinearProgressIndicator(
+                        value: budgetVsActual,
+                        minHeight: 4,
+                        backgroundColor: AppColors.background,
+                        valueColor: AlwaysStoppedAnimation(
+                          budgetVsActual >= 1
+                              ? Colors.red.shade700
+                              : AppColors.navy,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const Icon(Icons.chevron_right,
+                      size: 18, color: AppColors.textSecondary),
+                ],
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

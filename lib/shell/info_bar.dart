@@ -92,7 +92,8 @@ class InfoBar extends ConsumerWidget {
               );
 
     final w = MediaQuery.sizeOf(context).width;
-    final sidePad = (w * 0.14).clamp(56.0, 120.0);
+    final phone = AppBreakpoints.isPhone(w);
+    final sidePad = phone ? 0.0 : (w * 0.14).clamp(56.0, 120.0);
     const rightStrip = 88.0;
 
     return Container(
@@ -148,21 +149,22 @@ class InfoBar extends ConsumerWidget {
               const SizedBox(width: rightStrip),
             ],
           ),
-          Padding(
-            padding: EdgeInsets.symmetric(horizontal: sidePad),
-            child: Text(
-              AppConstants.companyName,
-              textAlign: TextAlign.center,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontWeight: FontWeight.w700,
-                fontSize: 13,
-                color: scheme.primary,
-                letterSpacing: 0.3,
+          if (!phone)
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: sidePad),
+              child: Text(
+                AppConstants.companyName,
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13,
+                  color: scheme.primary,
+                  letterSpacing: 0.3,
+                ),
               ),
             ),
-          ),
           Positioned(
             right: 0,
             top: 0,

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../models/project.dart';
+import '../../../models/project_hours.dart';
 import '../../../models/time_entry_line.dart';
 import '../../../state/project_data_providers.dart';
 import '../widgets/data_card.dart';
@@ -35,6 +36,10 @@ class TimeTab extends ConsumerWidget {
         final reg = lines.fold<num>(0, (a, l) => a + l.regularHours);
         final ot = lines.fold<num>(0, (a, l) => a + l.overtimeHours);
         final total = reg + ot;
+        final hours = projectHoursSummary(
+          budgetedHours: project.budgetedHours,
+          lines: lines,
+        );
 
         // Group by week (Mon–Sun) using the line's date string.
         final byWeek = <String, List<TimeEntryLine>>{};
@@ -79,9 +84,12 @@ class TimeTab extends ConsumerWidget {
                       value: _fmt(total),
                     ),
                     KpiTile(
-                      icon: Icons.people_outline,
-                      label: 'Entries',
-                      value: '${lines.length}',
+                      icon: Icons.timelapse_outlined,
+                      label: 'Remaining Hours',
+                      value: _fmt(hours.remainingHours),
+                      color: hours.isOverBudget
+                          ? Colors.red.shade700
+                          : AppColors.statusActive,
                     ),
                   ],
                 );

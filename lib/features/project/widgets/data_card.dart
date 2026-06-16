@@ -58,11 +58,18 @@ class DataCard extends StatelessWidget {
 
 /// `label  ·  value` row used inside DataCards.
 class FieldRow extends StatelessWidget {
-  const FieldRow(this.label, this.value, {super.key, this.labelWidth = 140});
+  const FieldRow(
+    this.label,
+    this.value, {
+    super.key,
+    this.labelWidth = 140,
+    this.valueColor,
+  });
 
   final String label;
   final String value;
   final double labelWidth;
+  final Color? valueColor;
 
   @override
   Widget build(BuildContext context) {
@@ -85,9 +92,9 @@ class FieldRow extends StatelessWidget {
           Expanded(
             child: Text(
               value.isEmpty ? '—' : value,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12.5,
-                color: AppColors.textPrimary,
+                color: valueColor ?? AppColors.textPrimary,
                 fontWeight: FontWeight.w600,
               ),
             ),

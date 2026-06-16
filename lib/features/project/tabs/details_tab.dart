@@ -1,19 +1,23 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../models/project.dart';
+import '../../../state/project_tab_permissions.dart';
 import '../widgets/data_card.dart';
 import '../widgets/file_thumbnail.dart';
+import '../widgets/project_hours_fields.dart';
 
 /// Read-only project detail form: every field on table 749 grouped into
 /// human-readable sections.
-class DetailsTab extends StatelessWidget {
+class DetailsTab extends ConsumerWidget {
   const DetailsTab({super.key, required this.project});
 
   final Project project;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final showFinancial = ref.watch(canViewProjectFinancialsProvider);
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: LayoutBuilder(builder: (context, c) {
@@ -21,13 +25,15 @@ class DetailsTab extends StatelessWidget {
         final left = [
           _identityCard(),
           const SizedBox(height: 12),
-          _scheduleCard(),
+          _scheduleCard(showFinancial: showFinancial),
           const SizedBox(height: 12),
           _locationCard(),
         ];
         final right = [
-          _financialCard(),
-          const SizedBox(height: 12),
+          if (showFinancial) ...[
+            _financialCard(),
+            const SizedBox(height: 12),
+          ],
           _flagsCard(),
           const SizedBox(height: 12),
           _photosCard(context),
@@ -58,26 +64,22 @@ class DetailsTab extends StatelessWidget {
             FieldRow('Client', project.clientDisplay),
             FieldRow('Project Manager', project.pmDisplay),
             FieldRow('Contact', project.contactDisplay),
+            FieldRow('Work Order #', project.workOrder),
             if (project.description.isNotEmpty)
               FieldRow('Description', project.description),
           ],
         ),
       );
 
-  Widget _scheduleCard() => DataCard(
+  Widget _scheduleCard({required bool showFinancial}) => DataCard(
         title: 'Schedule & Hours',
         icon: Icons.event_outlined,
         child: Column(
           children: [
             FieldRow('Start Date', project.startDate),
             FieldRow('Target Completion', project.targetCompletionDate),
-            FieldRow('Budgeted Hours', '${project.budgetedHours}'),
-            FieldRow('Actual Hours', '${project.actualHours}'),
-            FieldRow(
-              'Remaining',
-              '${(project.budgetedHours - project.actualHours).clamp(0, double.infinity)}',
-            ),
-            FieldRow('Payscale', project.payscale),
+            ProjectHoursFields(project: project, useFieldRow: true),
+            if (showFinancial) FieldRow('Payscale', project.payscale),
           ],
         ),
       );
@@ -92,7 +94,6 @@ class DetailsTab extends StatelessWidget {
                 project.contractAmount.isEmpty ? '' : '\$${project.contractAmount}'),
             FieldRow('Material?', project.hasMaterial ? 'Yes' : 'No'),
             FieldRow('Purchase Order #', project.purchaseOrder),
-            FieldRow('Work Order #', project.workOrder),
             FieldRow('Linked Quotes',
                 project.quoteIds.isEmpty ? '' : project.quoteIds.length.toString()),
           ],

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/layout_breakpoints.dart';
 import '../features/dashboard/dashboard_page.dart';
 import '../features/modules/all_projects_page.dart';
 import '../features/modules/calendar_page.dart';
@@ -51,6 +52,20 @@ class AppShell extends ConsumerWidget {
         ? _moduleBody(activeModule)
         : (activeProject == null ? const DashboardPage() : const ProjectPage());
 
+    final shellBody = activeProject != null && activeModule == null
+        ? body
+        : LayoutBuilder(
+            builder: (context, c) {
+              return Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal:
+                      AppBreakpoints.pageHorizontalPadding(c.maxWidth),
+                ),
+                child: body,
+              );
+            },
+          );
+
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
@@ -58,7 +73,7 @@ class AppShell extends ConsumerWidget {
           children: [
             const GlobalNavBar(),
             const InfoBar(),
-            Expanded(child: body),
+            Expanded(child: shellBody),
           ],
         ),
       ),

@@ -1,7 +1,12 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../models/document.dart';
 import '../../../models/document_folder.dart';
+import '../../../models/project.dart';
+import 'document_folder_sheet.dart';
 
 /// Visual indent steps for a folder in a tree dropdown (0 = top-level row).
 int folderTreeIndent(List<DocumentFolder> all, int folderId) {
@@ -28,20 +33,67 @@ int? folderIdForExactPath(List<DocumentFolder> folders, List<String> labels) {
   return null;
 }
 
-/// Left rail: All items + nested folders (same project tree as Documents).
-class ProjectFolderSidebar extends StatelessWidget {
-  const ProjectFolderSidebar({
+/// Expandable folder tree with context menus and document drop targets.
+class ProjectFolderTree extends ConsumerStatefulWidget {
+  const ProjectFolderTree({
     super.key,
+    required this.project,
     required this.folders,
+    required this.documents,
     required this.selectedId,
     required this.onSelect,
     required this.onNewFolder,
+    required this.onDocumentDropped,
+    this.scrollController,
+    this.startCollapsed = false,
   });
 
+  final Project project;
   final List<DocumentFolder> folders;
+  final List<Document> documents;
   final int? selectedId;
   final ValueChanged<int?> onSelect;
   final VoidCallback onNewFolder;
+  final Future<void> Function(Document doc, int? folderId) onDocumentDropped;
+  final ScrollController? scrollController;
+  final bool startCollapsed;
+
+  @override
+  ConsumerState<ProjectFolderTree> createState() => _ProjectFolderTreeState();
+}
+
+class _ProjectFolderTreeState extends ConsumerState<ProjectFolderTree> {
+  late Set<int> _expanded;
+
+  @override
+  void initState() {
+    super.initState();
+    _expanded = widget.startCollapsed
+        ? <int>{}
+        : widget.folders.map((f) => f.id).toSet();
+  }
+
+  @override
+  void didUpdateWidget(ProjectFolderTree oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.startCollapsed && _expanded.isEmpty && widget.folders.isNotEmpty) {
+      _expanded = widget.folders.map((f) => f.id).toSet();
+    }
+  }
+
+  bool _hasChildren(int folderId) =>
+      widget.folders.childrenOf(folderId).isNotEmpty;
+
+  Future<void> _folderMenu(DocumentFolder folder) async {
+    await showFolderActionsMenu(
+      context,
+      ref,
+      widget.project,
+      folder: folder,
+      allFolders: widget.folders,
+      documents: widget.documents,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -69,7 +121,8 @@ class ProjectFolderSidebar extends StatelessWidget {
                 tooltip: 'New folder',
                 icon: const Icon(Icons.add, size: 18),
                 visualDensity: VisualDensity.compact,
-                onPressed: onNewFolder,
+                constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+                onPressed: widget.onNewFolder,
               ),
             ],
           ),
@@ -77,16 +130,25 @@ class ProjectFolderSidebar extends StatelessWidget {
         const Divider(height: 1),
         Expanded(
           child: ListView(
+            controller: widget.scrollController,
             padding: const EdgeInsets.symmetric(vertical: 6),
             children: [
-              _sideTile(
-                label: 'All items',
-                icon: Icons.layers_outlined,
-                selected: selectedId == null,
-                depth: 0,
-                onTap: () => onSelect(null),
+              _folderTarget(
+                folderId: null,
+                child: _tile(
+                  label: 'All items',
+                  icon: Icons.layers_outlined,
+                  selected: widget.selectedId == null,
+                  depth: 0,
+                  hasChildren: false,
+                  expanded: true,
+                  folder: null,
+                  onTap: () => widget.onSelect(null),
+                  onLongPress: null,
+                  onToggle: null,
+                ),
               ),
-              ..._treeTiles(folders, selectedId, onSelect, 0),
+              ..._nodes(0),
             ],
           ),
         ),
@@ -94,45 +156,108 @@ class ProjectFolderSidebar extends StatelessWidget {
     );
   }
 
-  static List<Widget> _treeTiles(
-    List<DocumentFolder> all,
-    int? selectedId,
-    ValueChanged<int?> onSelect,
-    int parentId,
-  ) {
+  List<Widget> _nodes(int parentId) {
     final out = <Widget>[];
-    for (final f in all.childrenOf(parentId)) {
-      final depth = folderTreeIndent(all, f.id);
+    for (final f in widget.folders.childrenOf(parentId)) {
+      final depth = folderTreeIndent(widget.folders, f.id);
+      final kids = _hasChildren(f.id);
+      final open = _expanded.contains(f.id);
       out.add(
-        _sideTile(
-          label: f.name,
-          icon: Icons.folder_outlined,
-          selected: selectedId == f.id,
-          depth: depth,
-          onTap: () => onSelect(f.id),
+        _folderTarget(
+          folderId: f.id,
+          child: _tile(
+            label: f.name,
+            icon: Icons.folder_outlined,
+            selected: widget.selectedId == f.id,
+            depth: depth,
+            hasChildren: kids,
+            expanded: open,
+            folder: f,
+            onTap: () => widget.onSelect(f.id),
+            onLongPress: () => _folderMenu(f),
+            onToggle: kids
+                ? () => setState(() {
+                      if (open) {
+                        _expanded.remove(f.id);
+                      } else {
+                        _expanded.add(f.id);
+                      }
+                    })
+                : null,
+          ),
         ),
       );
-      out.addAll(_treeTiles(all, selectedId, onSelect, f.id));
+      if (kids && open) {
+        out.addAll(_nodes(f.id));
+      }
     }
     return out;
   }
 
-  static Widget _sideTile({
+  Widget _folderTarget({required int? folderId, required Widget child}) {
+    return DragTarget<Document>(
+      onWillAcceptWithDetails: (d) {
+        final target = folderId ?? 0;
+        return d.data.folderId != target;
+      },
+      onAcceptWithDetails: (d) =>
+          widget.onDocumentDropped(d.data, folderId),
+      builder: (context, candidate, rejected) {
+        final hover = candidate.isNotEmpty;
+        return AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          decoration: BoxDecoration(
+            color: hover
+                ? AppColors.accent.withValues(alpha: 0.15)
+                : Colors.transparent,
+          ),
+          child: child,
+        );
+      },
+    );
+  }
+
+  Widget _tile({
     required String label,
     required IconData icon,
     required bool selected,
     required int depth,
+    required bool hasChildren,
+    required bool expanded,
+    required DocumentFolder? folder,
     required VoidCallback onTap,
+    required VoidCallback? onLongPress,
+    required VoidCallback? onToggle,
   }) {
     return Material(
-      color:
-          selected ? AppColors.navy.withValues(alpha: 0.12) : Colors.transparent,
+      color: selected
+          ? AppColors.navy.withValues(alpha: 0.12)
+          : Colors.transparent,
       child: InkWell(
         onTap: onTap,
+        onLongPress: onLongPress,
         child: Padding(
-          padding: EdgeInsets.fromLTRB(8 + depth * 12.0, 6, 8, 6),
+          padding: EdgeInsets.fromLTRB(8 + depth * 12.0, 4, 8, 4),
           child: Row(
             children: [
+              SizedBox(
+                width: 28,
+                height: 28,
+                child: hasChildren
+                    ? IconButton(
+                        padding: EdgeInsets.zero,
+                        iconSize: 18,
+                        visualDensity: VisualDensity.compact,
+                        onPressed: onToggle,
+                        icon: Icon(
+                          expanded
+                              ? Icons.expand_more
+                              : Icons.chevron_right,
+                          color: AppColors.textSecondary,
+                        ),
+                      )
+                    : const SizedBox.shrink(),
+              ),
               Icon(icon,
                   size: 16,
                   color: selected ? AppColors.navy : AppColors.textSecondary),
@@ -149,6 +274,15 @@ class ProjectFolderSidebar extends StatelessWidget {
                   ),
                 ),
               ),
+              if (folder != null)
+                IconButton(
+                  tooltip: 'Folder options',
+                  icon: const Icon(Icons.more_vert, size: 16),
+                  visualDensity: VisualDensity.compact,
+                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                  padding: EdgeInsets.zero,
+                  onPressed: () => _folderMenu(folder),
+                ),
             ],
           ),
         ),
@@ -157,7 +291,43 @@ class ProjectFolderSidebar extends StatelessWidget {
   }
 }
 
-/// Compact folder picker for narrow layouts.
+/// Left rail wrapper (desktop/tablet).
+class ProjectFolderSidebar extends StatelessWidget {
+  const ProjectFolderSidebar({
+    super.key,
+    required this.project,
+    required this.folders,
+    required this.documents,
+    required this.selectedId,
+    required this.onSelect,
+    required this.onNewFolder,
+    required this.onDocumentDropped,
+  });
+
+  final Project project;
+  final List<DocumentFolder> folders;
+  final List<Document> documents;
+  final int? selectedId;
+  final ValueChanged<int?> onSelect;
+  final VoidCallback onNewFolder;
+  final Future<void> Function(Document doc, int? folderId) onDocumentDropped;
+
+  @override
+  Widget build(BuildContext context) {
+    return ProjectFolderTree(
+      project: project,
+      folders: folders,
+      documents: documents,
+      selectedId: selectedId,
+      onSelect: onSelect,
+      onNewFolder: onNewFolder,
+      onDocumentDropped: onDocumentDropped,
+      startCollapsed: false,
+    );
+  }
+}
+
+/// Compact folder picker for narrow layouts (legacy dropdown).
 class ProjectFolderScopeDropdown extends StatelessWidget {
   const ProjectFolderScopeDropdown({
     super.key,
@@ -299,5 +469,68 @@ class FolderScopeBreadcrumb extends StatelessWidget {
         child: child,
       ),
     );
+  }
+}
+
+/// Draggable wrapper for document rows/cards (move to folder via drag).
+class DraggableDocument extends StatelessWidget {
+  const DraggableDocument({
+    super.key,
+    required this.doc,
+    required this.child,
+    this.enabled = true,
+  });
+
+  final Document doc;
+  final Widget child;
+  final bool enabled;
+
+  static bool get _usePointerDrag =>
+      kIsWeb ||
+      defaultTargetPlatform == TargetPlatform.windows ||
+      defaultTargetPlatform == TargetPlatform.macOS ||
+      defaultTargetPlatform == TargetPlatform.linux;
+
+  Widget _wrap(Widget feedback, Widget whenDragging) {
+    if (_usePointerDrag) {
+      return Draggable<Document>(
+        data: doc,
+        feedback: feedback,
+        childWhenDragging: whenDragging,
+        dragAnchorStrategy: pointerDragAnchorStrategy,
+        child: child,
+      );
+    }
+    return LongPressDraggable<Document>(
+      data: doc,
+      feedback: feedback,
+      childWhenDragging: whenDragging,
+      child: child,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!enabled) return child;
+    final feedback = Material(
+      elevation: 4,
+      borderRadius: BorderRadius.circular(6),
+      child: Opacity(
+        opacity: 0.92,
+        child: SizedBox(
+          width: 160,
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: Text(
+              doc.title.isEmpty ? '(untitled)' : doc.title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+            ),
+          ),
+        ),
+      ),
+    );
+    return _wrap(feedback, Opacity(opacity: 0.35, child: child));
   }
 }

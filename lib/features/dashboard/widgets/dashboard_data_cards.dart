@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/layout_breakpoints.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../models/calendar_event.dart';
 import '../../../models/punchlist_item.dart';
@@ -113,50 +114,21 @@ class UpcomingScheduleCard extends ConsumerWidget {
             itemBuilder: (context, i) {
               final row = upcoming[i];
               final project = projects[row.projectId];
-              return InkWell(
+              return _DashboardListRow(
+                date: row.date,
+                title: row.title.isEmpty ? '(untitled)' : row.title,
+                tag: row.tag,
+                tagColor:
+                    row.isPunchlist ? Colors.red.shade700 : AppColors.navy,
                 onTap: project == null
                     ? null
                     : () => navigateToProjectTab(
-                        ref,
-                        project,
-                        tab: row.isPunchlist
-                            ? ProjectTab.punchlist
-                            : ProjectTab.schedule,
-                      ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Row(
-                    children: [
-                      SizedBox(
-                        width: 86,
-                        child: Text(
-                          row.date,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: AppColors.textSecondary,
-                          ),
+                          ref,
+                          project,
+                          tab: row.isPunchlist
+                              ? ProjectTab.punchlist
+                              : ProjectTab.schedule,
                         ),
-                      ),
-                      Expanded(
-                        child: Text(
-                          row.title.isEmpty ? '(untitled)' : row.title,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      _Tag(
-                        text: row.tag,
-                        color: row.isPunchlist
-                            ? Colors.red.shade700
-                            : AppColors.navy,
-                      ),
-                    ],
-                  ),
-                ),
               );
             },
           );
@@ -259,55 +231,80 @@ class _MonthlyCalendarWidgetCardState
 
           return Column(
             children: [
-              Row(
-                children: [
-                  Text(
-                    '${_monthAbbrevNum(_focusedMonth.month)} ${_focusedMonth.year}',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 12,
+              LayoutBuilder(
+                builder: (context, c) {
+                  final narrow = c.maxWidth < AppBreakpoints.phone;
+                  final nav = [
+                    TextButton(
+                      onPressed: () => setState(() {
+                        _focusedMonth = DateTime(
+                          _focusedMonth.year,
+                          _focusedMonth.month - 1,
+                          1,
+                        );
+                      }),
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(0, 26),
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                      ),
+                      child: const Text('Prev', style: TextStyle(fontSize: 11)),
                     ),
-                  ),
-                  const Spacer(),
-                  TextButton(
-                    onPressed: () => setState(() {
-                      _focusedMonth = DateTime(
-                        _focusedMonth.year,
-                        _focusedMonth.month - 1,
-                        1,
-                      );
-                    }),
-                    style: TextButton.styleFrom(
-                      minimumSize: const Size(0, 26),
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                    TextButton(
+                      onPressed: () => setState(() {
+                        _focusedMonth = DateTime(now.year, now.month, 1);
+                      }),
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(0, 26),
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                      ),
+                      child:
+                          const Text('Today', style: TextStyle(fontSize: 11)),
                     ),
-                    child: const Text('Prev', style: TextStyle(fontSize: 11)),
-                  ),
-                  TextButton(
-                    onPressed: () => setState(() {
-                      _focusedMonth = DateTime(now.year, now.month, 1);
-                    }),
-                    style: TextButton.styleFrom(
-                      minimumSize: const Size(0, 26),
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                    TextButton(
+                      onPressed: () => setState(() {
+                        _focusedMonth = DateTime(
+                          _focusedMonth.year,
+                          _focusedMonth.month + 1,
+                          1,
+                        );
+                      }),
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(0, 26),
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                      ),
+                      child: const Text('Next', style: TextStyle(fontSize: 11)),
                     ),
-                    child: const Text('Today', style: TextStyle(fontSize: 11)),
-                  ),
-                  TextButton(
-                    onPressed: () => setState(() {
-                      _focusedMonth = DateTime(
-                        _focusedMonth.year,
-                        _focusedMonth.month + 1,
-                        1,
-                      );
-                    }),
-                    style: TextButton.styleFrom(
-                      minimumSize: const Size(0, 26),
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                    ),
-                    child: const Text('Next', style: TextStyle(fontSize: 11)),
-                  ),
-                ],
+                  ];
+                  if (narrow) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          '${_monthAbbrevNum(_focusedMonth.month)} ${_focusedMonth.year}',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 12,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Wrap(spacing: 4, children: nav),
+                      ],
+                    );
+                  }
+                  return Row(
+                    children: [
+                      Text(
+                        '${_monthAbbrevNum(_focusedMonth.month)} ${_focusedMonth.year}',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 12,
+                        ),
+                      ),
+                      const Spacer(),
+                      ...nav,
+                    ],
+                  );
+                },
               ),
               const SizedBox(height: 4),
               const Row(
@@ -474,39 +471,14 @@ class RecentReportsCard extends ConsumerWidget {
             itemBuilder: (context, i) {
               final row = top[i];
               final p = projects[row.projectId];
-              return Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Row(
-                  children: [
-                    SizedBox(
-                      width: 86,
-                      child: Text(
-                        row.date,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      child: Text(
-                        row.workPerformed.isEmpty
-                            ? '(no work summary)'
-                            : row.workPerformed,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    if (p != null && p.projectNumber.isNotEmpty) ...[
-                      const SizedBox(width: 8),
-                      _Tag(text: p.projectNumber, color: AppColors.navy),
-                    ],
-                  ],
-                ),
+              return _DashboardListRow(
+                date: row.date,
+                title: row.workPerformed.isEmpty
+                    ? '(no work summary)'
+                    : row.workPerformed,
+                tag: p?.projectNumber ?? '',
+                tagColor: AppColors.navy,
+                onTap: null,
               );
             },
           );
@@ -561,6 +533,90 @@ class _DashboardCard extends StatelessWidget {
   }
 }
 
+class _DashboardListRow extends StatelessWidget {
+  const _DashboardListRow({
+    required this.date,
+    required this.title,
+    required this.tag,
+    required this.tagColor,
+    this.onTap,
+  });
+
+  final String date;
+  final String title;
+  final String tag;
+  final Color tagColor;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final narrow = MediaQuery.sizeOf(context).width < AppBreakpoints.phone;
+    final content = Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: narrow
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  date,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                if (tag.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  _Tag(text: tag, color: tagColor),
+                ],
+              ],
+            )
+          : Row(
+              children: [
+                SizedBox(
+                  width: 86,
+                  child: Text(
+                    date,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                if (tag.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: _Tag(text: tag, color: tagColor),
+                  ),
+                ],
+              ],
+            ),
+    );
+    if (onTap == null) return content;
+    return InkWell(onTap: onTap, child: content);
+  }
+}
+
 class _Tag extends StatelessWidget {
   const _Tag({required this.text, required this.color});
   final String text;
@@ -576,6 +632,8 @@ class _Tag extends StatelessWidget {
       ),
       child: Text(
         text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
         style: TextStyle(
           fontSize: 10.5,
           fontWeight: FontWeight.w700,

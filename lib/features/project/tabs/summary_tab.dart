@@ -1,16 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../models/project.dart';
+import '../../../state/project_tab_permissions.dart';
+import '../widgets/project_hours_fields.dart';
 
 /// Summary tab — surfaces real Baserow data so the wiring is visible.
-class SummaryTab extends StatelessWidget {
+class SummaryTab extends ConsumerWidget {
   const SummaryTab({super.key, required this.project});
 
   final Project project;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final showFinancial = ref.watch(canViewProjectFinancialsProvider);
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -21,8 +25,11 @@ class SummaryTab extends StatelessWidget {
           LayoutBuilder(builder: (context, c) {
             final wide = c.maxWidth >= 980;
             final cards = [
-              _ProjectInfoCard(project: project),
-              _FinancialCard(project: project),
+              _ProjectInfoCard(
+                project: project,
+                showFinancial: showFinancial,
+              ),
+              if (showFinancial) _FinancialCard(project: project),
               _ScheduleCard(project: project),
             ];
             if (wide) {
@@ -257,8 +264,12 @@ class _Row extends StatelessWidget {
 }
 
 class _ProjectInfoCard extends StatelessWidget {
-  const _ProjectInfoCard({required this.project});
+  const _ProjectInfoCard({
+    required this.project,
+    required this.showFinancial,
+  });
   final Project project;
+  final bool showFinancial;
 
   @override
   Widget build(BuildContext context) {
@@ -270,7 +281,8 @@ class _ProjectInfoCard extends StatelessWidget {
         _Row('Project Manager', project.pmDisplay),
         _Row('Contact', project.contactDisplay),
         _Row('Location', project.locationDisplay),
-        _Row('Payscale', project.payscale),
+        _Row('Work Order #', project.workOrder),
+        if (showFinancial) _Row('Payscale', project.payscale),
       ],
     );
   }
@@ -290,7 +302,6 @@ class _FinancialCard extends StatelessWidget {
         _Row('Contract Amount',
             project.contractAmount.isEmpty ? '—' : '\$${project.contractAmount}'),
         _Row('Purchase Order #', project.purchaseOrder),
-        _Row('Work Order #', project.workOrder),
         _Row('Material?', project.hasMaterial ? 'Yes' : 'No'),
       ],
     );
@@ -309,12 +320,7 @@ class _ScheduleCard extends StatelessWidget {
       rows: [
         _Row('Start Date', project.startDate),
         _Row('Target Completion', project.targetCompletionDate),
-        _Row('Budgeted Hours', '${project.budgetedHours}'),
-        _Row('Actual Hours', '${project.actualHours}'),
-        _Row(
-          'Remaining',
-          '${(project.budgetedHours - project.actualHours).clamp(0, double.infinity)}',
-        ),
+        ProjectHoursFields(project: project),
       ],
     );
   }

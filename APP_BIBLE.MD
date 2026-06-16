@@ -25,6 +25,8 @@ Persistent **double header** that never disappears.
 - **Right:** Baserow connectivity dot + **Settings** gear (opens Settings module if RBAC allows).
 - **Implementation:** `lib/shell/info_bar.dart` — theme-aware colors (`Theme.of(context).colorScheme`).
 
+**Phone breakpoints** (`lib/core/layout_breakpoints.dart`): `isPhone` (&lt;600), `useCompactShell` (&lt;900), `useFolderPanel` (&lt;720). Company name hidden on phone info bar; compact global nav (icon-only Menu).
+
 ## 3. Project Page Layout
 
 When a project is selected → **Project Workspace**.
@@ -95,3 +97,11 @@ Short summary for the next agent; details in git history and `chat summaries/` i
 1. Confirm Vercel env vars and **redeploy** after any define change.
 2. Optionally remove embedded default token from `baserow_env.dart` and require env-only in CI/production.
 3. If browser calls still fail from `*.vercel.app`, confirm Baserow/CORS allows that origin (server-side), not only Cloudflare allowlist for server-to-server.
+
+## 9. v1.1.0 — Mobile, folders, uploads (June 2026)
+
+- **Version:** `1.1.0+2` in `pubspec.yaml` / `AppConstants.appVersion`.
+- **Folders (783):** CRUD in `document_folders_repository.dart`; expand/collapse tree + context menus in `folder_tree_nav.dart`; shared `project_folder_panel.dart`; edit/reparent/delete sheets in `document_folder_sheet.dart`.
+- **Uploads:** `document_upload_dialog.dart`, `folder_drop_zone.dart` (`desktop_drop` on web); Documents + Files & Photos tabs.
+- **Mobile:** Full-app `LayoutBuilder` pass — shell, project tabs, module pages.
+- **Production URL:** `https://login.inman-electric.com` (Cloudflare Access + Vercel).

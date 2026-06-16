@@ -27,6 +27,7 @@ class GlobalNavBar extends ConsumerWidget {
     return LayoutBuilder(
       builder: (context, c) {
         final compact = AppBreakpoints.navIsCompact(c.maxWidth);
+        final phone = AppBreakpoints.isPhone(c.maxWidth);
         final navBg = AppTheme.navBarBackground(palette);
         final navBorder = AppTheme.navBarBorder(palette);
         return Container(
@@ -42,26 +43,27 @@ class GlobalNavBar extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Flexible(
-                fit: FlexFit.loose,
+                flex: 5,
+                fit: FlexFit.tight,
                 child: Row(
-                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    const _LogoBlock(),
-                    const SizedBox(width: 12),
-                    Flexible(
-                      flex: 3,
+                    _LogoBlock(hideLabel: phone),
+                    SizedBox(width: phone ? 6 : 12),
+                    Expanded(
                       child: _SelectProjectButton(
                         jobNumber: active?.projectNumber,
                         projectName: active?.name,
+                        compact: phone,
                         onTap: () => SelectProjectDialog.show(context),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    const _MenuButton(),
+                    SizedBox(width: phone ? 4 : 8),
+                    _MenuButton(compact: phone || compact),
                   ],
                 ),
               ),
               Expanded(
+                flex: phone ? 2 : 3,
                 child: Center(
                   child: _UserChip(compact: compact),
                 ),
@@ -82,11 +84,13 @@ class GlobalNavBar extends ConsumerWidget {
 }
 
 class _LogoBlock extends StatelessWidget {
-  const _LogoBlock();
+  const _LogoBlock({this.hideLabel = false});
+  final bool hideLabel;
 
   @override
   Widget build(BuildContext context) {
     return Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
         Container(
           width: 32,
@@ -98,16 +102,18 @@ class _LogoBlock extends StatelessWidget {
           alignment: Alignment.center,
           child: const Icon(Icons.bolt, color: Colors.white, size: 20),
         ),
-        const SizedBox(width: 8),
-        const Text(
-          'IIE',
-          style: TextStyle(
-            color: AppColors.textOnNavy,
-            fontSize: 18,
-            fontWeight: FontWeight.w800,
-            letterSpacing: 1.0,
+        if (!hideLabel) ...[
+          const SizedBox(width: 8),
+          const Text(
+            'IIE',
+            style: TextStyle(
+              color: AppColors.textOnNavy,
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 1.0,
+            ),
           ),
-        ),
+        ],
       ],
     );
   }
@@ -118,94 +124,122 @@ class _SelectProjectButton extends StatelessWidget {
     required this.jobNumber,
     required this.projectName,
     required this.onTap,
+    this.compact = false,
   });
 
   final String? jobNumber;
   final String? projectName;
   final VoidCallback onTap;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final hasProject = jobNumber != null && jobNumber!.isNotEmpty;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(6),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        constraints: const BoxConstraints(
-          maxWidth: 380,
-          minHeight: 36,
-          minWidth: 140,
-        ),
-        decoration: BoxDecoration(
-          color: AppColors.navyLight.withValues(alpha: 0.35),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final w = constraints.maxWidth;
+        final iconOnly = w < 40;
+        final tight = compact || w < 120;
+
+        return InkWell(
+          onTap: onTap,
           borderRadius: BorderRadius.circular(6),
-          border: Border.all(color: AppColors.navyLight.withValues(alpha: 0.6)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(
-              Icons.folder_special_outlined,
-              color: AppColors.textOnNavy,
-              size: 16,
+          child: Container(
+            padding: EdgeInsets.symmetric(
+              horizontal: iconOnly ? 6 : (tight ? 8 : 12),
+              vertical: 6,
             ),
-            const SizedBox(width: 8),
-            Flexible(
-              child: hasProject
-                  ? Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          jobNumber!,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: AppColors.textOnNavy,
-                            fontWeight: FontWeight.w900,
-                            fontSize: 14,
-                            height: 1.05,
-                            letterSpacing: 0.3,
-                          ),
-                        ),
-                        Text(
-                          projectName ?? '',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.78),
-                            fontWeight: FontWeight.w500,
-                            fontSize: 11,
-                            height: 1.1,
-                          ),
-                        ),
-                      ],
-                    )
-                  : const Text(
-                      'Select Project',
-                      style: TextStyle(
-                        color: AppColors.textOnNavy,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 13,
-                      ),
-                      overflow: TextOverflow.ellipsis,
+            constraints: const BoxConstraints(minHeight: 36),
+            decoration: BoxDecoration(
+              color: AppColors.navyLight.withValues(alpha: 0.35),
+              borderRadius: BorderRadius.circular(6),
+              border:
+                  Border.all(color: AppColors.navyLight.withValues(alpha: 0.6)),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.folder_special_outlined,
+                  color: AppColors.textOnNavy,
+                  size: 16,
+                ),
+                if (!iconOnly) ...[
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: tight
+                        ? Text(
+                            hasProject ? jobNumber! : 'Project',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: AppColors.textOnNavy,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 12,
+                            ),
+                          )
+                        : hasProject
+                            ? Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    jobNumber!,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: AppColors.textOnNavy,
+                                      fontWeight: FontWeight.w900,
+                                      fontSize: 14,
+                                      height: 1.05,
+                                      letterSpacing: 0.3,
+                                    ),
+                                  ),
+                                  Text(
+                                    projectName ?? '',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color:
+                                          Colors.white.withValues(alpha: 0.78),
+                                      fontWeight: FontWeight.w500,
+                                      fontSize: 11,
+                                      height: 1.1,
+                                    ),
+                                  ),
+                                ],
+                              )
+                            : const Text(
+                                'Select Project',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: AppColors.textOnNavy,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13,
+                                ),
+                              ),
+                  ),
+                  if (!tight) ...[
+                    const SizedBox(width: 4),
+                    const Icon(
+                      Icons.expand_more,
+                      color: AppColors.textOnNavy,
+                      size: 18,
                     ),
+                  ],
+                ],
+              ],
             ),
-            const SizedBox(width: 6),
-            const Icon(
-              Icons.expand_more,
-              color: AppColors.textOnNavy,
-              size: 18,
-            ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }
 
 class _MenuButton extends ConsumerWidget {
-  const _MenuButton();
+  const _MenuButton({this.compact = false});
+  final bool compact;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -255,28 +289,33 @@ class _MenuButton extends ConsumerWidget {
         mi(AppModule.settings, Icons.settings_outlined, 'Settings'),
       ],
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        constraints: const BoxConstraints(minHeight: 48),
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 8 : 12,
+          vertical: 8,
+        ),
+        constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
         decoration: BoxDecoration(
           color: Colors.transparent,
           borderRadius: BorderRadius.circular(6),
           border: Border.all(color: AppColors.navyLight.withValues(alpha: 0.6)),
         ),
-        child: const Row(
+        child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.menu, color: AppColors.textOnNavy, size: 16),
-            SizedBox(width: 6),
-            Text(
-              'Menu',
-              style: TextStyle(
-                color: AppColors.textOnNavy,
-                fontWeight: FontWeight.w600,
-                fontSize: 12.5,
+            const Icon(Icons.menu, color: AppColors.textOnNavy, size: 16),
+            if (!compact) ...[
+              const SizedBox(width: 6),
+              const Text(
+                'Menu',
+                style: TextStyle(
+                  color: AppColors.textOnNavy,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 12.5,
+                ),
               ),
-            ),
-            SizedBox(width: 4),
-            Icon(Icons.expand_more, color: AppColors.textOnNavy, size: 18),
+              const SizedBox(width: 4),
+              const Icon(Icons.expand_more, color: AppColors.textOnNavy, size: 18),
+            ],
           ],
         ),
       ),

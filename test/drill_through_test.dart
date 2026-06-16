@@ -12,6 +12,7 @@ import 'package:iie_pm/state/active_tab_provider.dart';
 import 'package:iie_pm/state/cross_project_providers.dart';
 
 import 'test_helpers.dart';
+import 'auth_test_bypass.dart';
 
 ProviderContainer _container(WidgetTester tester) {
   return ProviderScope.containerOf(
@@ -34,6 +35,7 @@ void main() {
       tester,
       const TimeCardsPage(),
       overrides: [
+        ...authTestBypassOverrides,
         projectsRepositoryProvider.overrideWithValue(fake),
         allTimeEntriesProvider.overrideWith((_) async => [
               const TimeEntryLine(
@@ -81,6 +83,7 @@ void main() {
       tester,
       const CalendarPage(),
       overrides: [
+        ...authTestBypassOverrides,
         projectsRepositoryProvider.overrideWithValue(fake),
         allCalendarEventsProvider.overrideWith((_) async => [
               CalendarEvent(

@@ -11,7 +11,7 @@ class AppConstants {
   static const String companyName = 'Inman Industrial Electric';
 
   /// Display version (keep in sync with `pubspec.yaml` version).
-  static const String appVersion = '1.0.0';
+  static const String appVersion = '1.1.0';
 
   static String get baserowBaseUrl => BaserowEnv.apiBaseUrl;
 
@@ -44,6 +44,16 @@ class AppConstants {
   /// Field Sign-Ins — digital attendance (create table 788 in Baserow if missing).
   /// See BASEROW_SCHEMA.md for required fields.
   static const int fieldSignInsTableId = 788;
+
+  /// Toolbox Talk Topics — reusable safety topics (create table 789 in Baserow).
+  static const int toolboxTalkTopicsTableId = 789;
+
+  /// Toolbox Talks — dated sessions with attendance (create table 790 in Baserow).
+  static const int toolboxTalksTableId = 790;
+
+  /// Baserow user-field names on table [toolboxTalksTableId].
+  static const String toolboxTalkProjectFieldName = 'Project';
+  static const String toolboxTalkDateFieldName = 'Date';
 
   /// Set **true** only if table 788 literally has `Date` = link_row and
   /// `Employee` = date (mis-typed columns). Normal layout: `Date` = work date,

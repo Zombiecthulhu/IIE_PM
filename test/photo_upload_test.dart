@@ -12,6 +12,7 @@ import 'package:iie_pm/features/project/widgets/daily_report_form.dart';
 import 'package:iie_pm/features/project/widgets/daily_report_view_dialog.dart';
 import 'package:iie_pm/features/project/widgets/file_thumbnail.dart';
 import 'package:iie_pm/features/project/widgets/photo_picker_field.dart';
+import 'package:iie_pm/features/project/widgets/document_upload_dialog.dart';
 import 'package:iie_pm/features/project/widgets/photo_upload_dialog.dart';
 import 'package:iie_pm/models/daily_report.dart';
 import 'package:iie_pm/models/document.dart';
@@ -130,6 +131,29 @@ class _FakeDocumentsRepo implements DocumentsRepository {
       folderName: '',
     );
   }
+
+  @override
+  Future<Document> updateTitle({
+    required int documentId,
+    required String title,
+  }) async {
+    return Document(
+      id: documentId,
+      title: title,
+      projectId: 0,
+      category: '',
+      description: '',
+      isCoverPhoto: false,
+      uploadDate: '',
+      uploadedBy: '',
+      files: const [],
+      folderId: 0,
+      folderName: '',
+    );
+  }
+
+  @override
+  Future<void> delete({required int documentId}) async {}
 }
 
 void main() {
@@ -560,6 +584,10 @@ class _PhotoUploadHarnessState extends State<_PhotoUploadHarness> {
 
   @override
   Widget build(BuildContext context) {
-    return PhotoUploadDialog(key: _dialogKey, project: widget.project);
+    return DocumentUploadDialog(
+      key: _dialogKey,
+      project: widget.project,
+      mode: UploadDialogMode.photos,
+    );
   }
 }

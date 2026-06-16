@@ -5,6 +5,8 @@ import '../../../models/daily_report.dart';
 import '../../../models/project.dart';
 import 'file_thumbnail.dart';
 
+import 'daily_report_pdf.dart';
+
 /// Read-only modal that surfaces every field on a [DailyReport] including a
 /// photo gallery. This is the "view" experience users open from the Reports
 /// tab — separate from the inline expandable summary card.
@@ -102,6 +104,15 @@ class DailyReportViewDialog extends StatelessWidget {
                     )
                   else
                     const Spacer(),
+                  OutlinedButton.icon(
+                    onPressed: () => printDailyReportPdf(
+                      project: project,
+                      report: report,
+                    ),
+                    icon: const Icon(Icons.picture_as_pdf_outlined, size: 16),
+                    label: const Text('Print PDF'),
+                  ),
+                  const SizedBox(width: 8),
                   TextButton.icon(
                     onPressed: () => Navigator.of(context).pop(),
                     icon: const Icon(Icons.close, size: 16),

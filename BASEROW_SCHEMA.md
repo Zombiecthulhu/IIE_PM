@@ -27,8 +27,10 @@ Database **195**  ·  Workspace **131**  ·  Host `iie.inman-electric.com`
 | 785 | **Trucks / Fleet** | 11 | Truck # |
 | 787 | **Fuel Cards** | 11 | Field 1 |
 | 788 | **Field Sign-Ins** (digital attendance) | 0 | Employee + Date |
+| 789 | **Toolbox Talk Topics** | 0 | Topic |
+| 790 | **Toolbox Talks** (sessions + attendance) | 0 | Date |
 
-> **Create table 788 in Baserow** if it does not exist, with exactly these field names (primary: **Employee** formula or first field as needed). The app uses `AppConstants.fieldSignInsTableId`.
+> **Create tables 789 and 790 in Baserow** if they do not exist. See sections below. The app uses `AppConstants.toolboxTalkTopicsTableId` and `toolboxTalksTableId`.
 
 ## 745 — Employees
 
@@ -307,6 +309,30 @@ Digital sign-in / attendance. Schema on DB 195:
 | `Signature` | long_text | optional; base64 PNG from sign-in pad when `field788SendSignature` is true |
 
 `AppConstants.field788SwappedEmployeeAndDate` should stay **`false`** for this layout. Set **`true`** only if someone mis-labels columns so the link lives under `Date` and the calendar day under `Employee`.
+
+## 789 — Toolbox Talk Topics
+
+| field | type | extra |
+|-------|------|-------|
+| `Topic` | text | **PRIMARY** |
+| `Description` | long_text | short overview / intro for the presenter |
+| `Key Points` | long_text | one talking point per line (`-` or `1.` prefixes ok) |
+| `Discussion Questions` | long_text | questions to ask the crew (one per line) |
+| `Category` | text | optional (e.g. Electrical, Fall Protection) |
+| `Active` | boolean | default true; inactive topics hidden from new talks |
+
+## 790 — Toolbox Talks
+
+| field | type | extra |
+|-------|------|-------|
+| `Date` | date | **PRIMARY** |
+| `Project` | link_row | -> table 749 |
+| `Topic` | link_row | -> table 789 |
+| `Attendees` | link_row | -> table 745 |
+| `Presented By` | link_row | -> table 745 |
+| `Location` | text | optional |
+| `Notes` | long_text | optional |
+| `Created on` | created_on | auto |
 
 ---
 

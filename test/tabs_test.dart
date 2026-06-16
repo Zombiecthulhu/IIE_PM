@@ -10,6 +10,7 @@ import 'package:iie_pm/features/project/tabs/schedule_of_values_tab.dart';
 import 'package:iie_pm/features/project/tabs/schedule_tab.dart';
 import 'package:iie_pm/features/project/tabs/summary_tab.dart';
 import 'package:iie_pm/features/project/tabs/time_tab.dart';
+import 'package:iie_pm/features/project/tabs/tools_tab.dart';
 import 'package:iie_pm/models/calendar_event.dart';
 import 'package:iie_pm/models/contact.dart';
 import 'package:iie_pm/models/daily_report.dart';
@@ -20,17 +21,47 @@ import 'package:iie_pm/models/punchlist_item.dart';
 import 'package:iie_pm/models/time_entry_line.dart';
 import 'package:iie_pm/state/project_data_providers.dart';
 
+import 'auth_role_overrides.dart';
+import 'auth_test_bypass.dart';
 import 'test_helpers.dart';
 
 void main() {
   group('SummaryTab (no provider needed)', () {
     testWidgets('renders the project header and section cards', (tester) async {
-      await pumpHarness(tester, SummaryTab(project: mkProject()));
+      await pumpHarness(
+        tester,
+        SummaryTab(project: mkProject()),
+        overrides: [
+          ...authTestBypassOverrides,
+          timeByProjectProvider(1).overrideWith((_) async => <TimeEntryLine>[]),
+        ],
+      );
+      await tester.pumpAndSettle();
       expect(find.text('Knots Return System'), findsWidgets);
       expect(find.text('BCI-5005'), findsWidgets);
       expect(find.text('Project Info'), findsOneWidget);
       expect(find.text('Financial'), findsOneWidget);
       expect(find.text('Schedule & Hours'), findsOneWidget);
+      expect(find.text('Logged Hours'), findsOneWidget);
+      expect(find.text('1120'), findsWidgets);
+    });
+
+    testWidgets('hides financial card for foreman', (tester) async {
+      await pumpHarness(
+        tester,
+        SummaryTab(project: mkProject(workOrder: 'WO-9912')),
+        overrides: [
+          ...authOverridesForRole('Foreman'),
+          timeByProjectProvider(1).overrideWith((_) async => <TimeEntryLine>[]),
+        ],
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Financial'), findsNothing);
+      expect(find.text('Contract Amount'), findsNothing);
+      expect(find.text('Schedule & Hours'), findsOneWidget);
+      expect(find.text('Logged Hours'), findsOneWidget);
+      expect(find.text('IBEW 508'), findsNothing);
+      expect(find.text('WO-9912'), findsOneWidget);
     });
   });
 
@@ -38,7 +69,15 @@ void main() {
     testWidgets('renders 5 section cards even with empty optional fields', (
       tester,
     ) async {
-      await pumpHarness(tester, DetailsTab(project: mkProject()));
+      await pumpHarness(
+        tester,
+        DetailsTab(project: mkProject()),
+        overrides: [
+          ...authTestBypassOverrides,
+          timeByProjectProvider(1).overrideWith((_) async => <TimeEntryLine>[]),
+        ],
+      );
+      await tester.pumpAndSettle();
       expect(find.text('Identity'), findsOneWidget);
       expect(find.text('Schedule & Hours'), findsOneWidget);
       expect(find.text('Financial'), findsOneWidget);
@@ -47,6 +86,24 @@ void main() {
       expect(find.text('Photos'), findsOneWidget);
       expect(find.text('IBEW 508'), findsOneWidget);
       expect(find.text('No photos attached.'), findsOneWidget);
+    });
+
+    testWidgets('hides financial section for foreman', (tester) async {
+      await pumpHarness(
+        tester,
+        DetailsTab(project: mkProject(workOrder: 'WO-9912')),
+        overrides: [
+          ...authOverridesForRole('Foreman'),
+          timeByProjectProvider(1).overrideWith((_) async => <TimeEntryLine>[]),
+        ],
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Financial'), findsNothing);
+      expect(find.text('Contract Amount'), findsNothing);
+      expect(find.text('Schedule & Hours'), findsOneWidget);
+      expect(find.text('IBEW 508'), findsNothing);
+      expect(find.text('Logged Hours'), findsOneWidget);
+      expect(find.text('WO-9912'), findsOneWidget);
     });
   });
 
@@ -64,6 +121,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('No documents yet'), findsOneWidget);
+      expect(find.text('Upload files'), findsOneWidget);
     });
 
     testWidgets('renders rows when repo returns documents', (tester) async {
@@ -166,6 +224,8 @@ void main() {
       expect(find.text('Regular Hours'), findsOneWidget);
       expect(find.text('Overtime Hours'), findsOneWidget);
       expect(find.text('Total Hours'), findsOneWidget);
+      expect(find.text('Remaining Hours'), findsOneWidget);
+      expect(find.text('1110'), findsOneWidget);
       expect(find.text('John Jordan'), findsOneWidget);
     });
   });
@@ -396,6 +456,7 @@ void main() {
         FinancialTab(project: mkProject()),
         overrides: [
           quotesByProjectProvider(1).overrideWith((_) async => <Quote>[]),
+          timeByProjectProvider(1).overrideWith((_) async => <TimeEntryLine>[]),
         ],
       );
       await tester.pumpAndSettle();
@@ -433,12 +494,22 @@ void main() {
               ),
             ],
           ),
+          timeByProjectProvider(1).overrideWith((_) async => <TimeEntryLine>[]),
         ],
       );
       await tester.pumpAndSettle();
       expect(find.text('2385'), findsOneWidget);
       expect(find.text('Awarded'), findsOneWidget);
       expect(find.textContaining('1 awarded'), findsOneWidget);
+    });
+  });
+
+  group('ToolsTab', () {
+    testWidgets('shows hub with toolbox talks tool', (tester) async {
+      await pumpHarness(tester, ToolsTab(project: mkProject()));
+      await tester.pumpAndSettle();
+      expect(find.text('Tools'), findsOneWidget);
+      expect(find.text('Toolbox Talks'), findsOneWidget);
     });
   });
 

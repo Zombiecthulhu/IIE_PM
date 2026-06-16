@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/layout_breakpoints.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/companies_repository.dart';
 import '../../data/contacts_repository.dart';
@@ -32,89 +33,56 @@ class _DirectoryPageState extends ConsumerState<DirectoryPage> {
 
     return Column(
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-          child: Wrap(
-            spacing: 12,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.perm_contact_calendar_outlined,
-                    size: 16,
-                    color: AppColors.navy,
-                  ),
-                  SizedBox(width: 8),
-                  Text(
-                    'Directory',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 14,
-                      color: AppColors.textPrimary,
+        LayoutBuilder(
+          builder: (context, c) {
+            final phone = AppBreakpoints.isPhone(c.maxWidth);
+            return Padding(
+              padding: EdgeInsets.fromLTRB(
+                AppBreakpoints.pageHorizontalPadding(c.maxWidth),
+                16,
+                AppBreakpoints.pageHorizontalPadding(c.maxWidth),
+                8,
+              ),
+              child: phone
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const _DirectoryTitle(),
+                        const SizedBox(height: 8),
+                        _DirectoryControls(
+                          tab: _tab,
+                          onTab: (t) => setState(() => _tab = t),
+                          query: _query,
+                          onQuery: (v) =>
+                              setState(() => _query = v.trim().toLowerCase()),
+                          activeOnly: _activeOnly,
+                          onActiveOnly: (v) => setState(() => _activeOnly = v),
+                          onAdd: () => _onAdd(context),
+                          phone: true,
+                        ),
+                      ],
+                    )
+                  : Wrap(
+                      spacing: 12,
+                      runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        const _DirectoryTitle(),
+                        _DirectoryControls(
+                          tab: _tab,
+                          onTab: (t) => setState(() => _tab = t),
+                          query: _query,
+                          onQuery: (v) =>
+                              setState(() => _query = v.trim().toLowerCase()),
+                          activeOnly: _activeOnly,
+                          onActiveOnly: (v) => setState(() => _activeOnly = v),
+                          onAdd: () => _onAdd(context),
+                          phone: false,
+                        ),
+                      ],
                     ),
-                  ),
-                ],
-              ),
-              SegmentedButton<_DirectoryTab>(
-                segments: const [
-                  ButtonSegment(
-                    value: _DirectoryTab.clients,
-                    icon: Icon(Icons.business_outlined, size: 14),
-                    label: Text('Clients', style: TextStyle(fontSize: 11.5)),
-                  ),
-                  ButtonSegment(
-                    value: _DirectoryTab.contacts,
-                    icon: Icon(Icons.contacts_outlined, size: 14),
-                    label: Text('Contacts', style: TextStyle(fontSize: 11.5)),
-                  ),
-                ],
-                selected: {_tab},
-                onSelectionChanged: (s) => setState(() => _tab = s.first),
-              ),
-              SizedBox(
-                width: 280,
-                child: TextField(
-                  decoration: const InputDecoration(
-                    hintText: 'Search directory...',
-                    prefixIcon: Icon(Icons.search, size: 18),
-                    isDense: true,
-                  ),
-                  onChanged: (v) =>
-                      setState(() => _query = v.trim().toLowerCase()),
-                ),
-              ),
-              FilterChip(
-                label: const Text(
-                  'Active only',
-                  style: TextStyle(fontSize: 11),
-                ),
-                selected: _activeOnly,
-                onSelected: (v) => setState(() => _activeOnly = v),
-                visualDensity: VisualDensity.compact,
-              ),
-              FilledButton.icon(
-                onPressed: () async {
-                  if (_tab == _DirectoryTab.clients) {
-                    final ok = await _NewClientDialog.show(context);
-                    if (ok == true) ref.invalidate(allCompaniesProvider);
-                  } else {
-                    final ok = await _NewContactDialog.show(context);
-                    if (ok == true) {
-                      ref.invalidate(allContactsProvider);
-                      ref.invalidate(allCompaniesProvider);
-                    }
-                  }
-                },
-                icon: const Icon(Icons.add, size: 16),
-                label: Text(
-                  _tab == _DirectoryTab.clients ? 'New Client' : 'New Contact',
-                ),
-              ),
-            ],
-          ),
+            );
+          },
         ),
         Expanded(
           child: _tab == _DirectoryTab.clients
@@ -129,6 +97,131 @@ class _DirectoryPageState extends ConsumerState<DirectoryPage> {
                   activeOnly: _activeOnly,
                 ),
         ),
+      ],
+    );
+  }
+
+  Future<void> _onAdd(BuildContext context) async {
+    if (_tab == _DirectoryTab.clients) {
+      final ok = await _NewClientDialog.show(context);
+      if (ok == true) ref.invalidate(allCompaniesProvider);
+    } else {
+      final ok = await _NewContactDialog.show(context);
+      if (ok == true) {
+        ref.invalidate(allContactsProvider);
+        ref.invalidate(allCompaniesProvider);
+      }
+    }
+  }
+}
+
+class _DirectoryTitle extends StatelessWidget {
+  const _DirectoryTitle();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          Icons.perm_contact_calendar_outlined,
+          size: 16,
+          color: AppColors.navy,
+        ),
+        SizedBox(width: 8),
+        Text(
+          'Directory',
+          style: TextStyle(
+            fontWeight: FontWeight.w800,
+            fontSize: 14,
+            color: AppColors.textPrimary,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _DirectoryControls extends StatelessWidget {
+  const _DirectoryControls({
+    required this.tab,
+    required this.onTab,
+    required this.query,
+    required this.onQuery,
+    required this.activeOnly,
+    required this.onActiveOnly,
+    required this.onAdd,
+    required this.phone,
+  });
+
+  final _DirectoryTab tab;
+  final ValueChanged<_DirectoryTab> onTab;
+  final String query;
+  final ValueChanged<String> onQuery;
+  final bool activeOnly;
+  final ValueChanged<bool> onActiveOnly;
+  final VoidCallback onAdd;
+  final bool phone;
+
+  @override
+  Widget build(BuildContext context) {
+    final search = TextField(
+      decoration: const InputDecoration(
+        hintText: 'Search directory...',
+        prefixIcon: Icon(Icons.search, size: 18),
+        isDense: true,
+      ),
+      onChanged: onQuery,
+    );
+    final segments = SegmentedButton<_DirectoryTab>(
+      segments: const [
+        ButtonSegment(
+          value: _DirectoryTab.clients,
+          icon: Icon(Icons.business_outlined, size: 14),
+          label: Text('Clients', style: TextStyle(fontSize: 11.5)),
+        ),
+        ButtonSegment(
+          value: _DirectoryTab.contacts,
+          icon: Icon(Icons.contacts_outlined, size: 14),
+          label: Text('Contacts', style: TextStyle(fontSize: 11.5)),
+        ),
+      ],
+      selected: {tab},
+      onSelectionChanged: (s) => onTab(s.first),
+    );
+    final chip = FilterChip(
+      label: const Text('Active only', style: TextStyle(fontSize: 11)),
+      selected: activeOnly,
+      onSelected: onActiveOnly,
+      visualDensity: VisualDensity.compact,
+    );
+    final addBtn = FilledButton.icon(
+      onPressed: onAdd,
+      icon: const Icon(Icons.add, size: 16),
+      label: Text(tab == _DirectoryTab.clients ? 'New Client' : 'New Contact'),
+    );
+
+    if (phone) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          segments,
+          const SizedBox(height: 8),
+          search,
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 8, children: [chip, addBtn]),
+        ],
+      );
+    }
+    return Wrap(
+      spacing: 12,
+      runSpacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        segments,
+        SizedBox(width: 280, child: search),
+        chip,
+        addBtn,
       ],
     );
   }
@@ -430,10 +523,11 @@ class _ClientDetailsDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final maxW = AppBreakpoints.dialogMaxWidth(context);
     return AlertDialog(
       title: Text(company.name),
       content: SizedBox(
-        width: 520,
+        width: maxW,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -490,10 +584,11 @@ class _ContactDetailsDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final maxW = AppBreakpoints.dialogMaxWidth(context);
     return AlertDialog(
       title: Text(_contactDisplayName(contact)),
       content: SizedBox(
-        width: 520,
+        width: maxW,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../models/project.dart';
+import '../../../models/project_hours.dart';
 import '../../../models/quote.dart';
 import '../../../state/project_data_providers.dart';
 import '../widgets/data_card.dart';
@@ -41,15 +42,38 @@ class FinancialTab extends ConsumerWidget {
   }
 }
 
-class _ContractSummary extends StatelessWidget {
+class _ContractSummary extends ConsumerWidget {
   const _ContractSummary({required this.project});
   final Project project;
 
   @override
-  Widget build(BuildContext context) {
-    final budgetVsActual = project.budgetedHours == 0
-        ? 0.0
-        : (project.actualHours / project.budgetedHours).clamp(0, 1).toDouble();
+  Widget build(BuildContext context, WidgetRef ref) {
+    final hoursAsync = ref.watch(timeByProjectProvider(project.id));
+
+    return hoursAsync.when(
+      loading: () => _build(context, loggedLabel: '…', hours: null),
+      error: (_, __) => _build(context, loggedLabel: '—', hours: null),
+      data: (lines) {
+        final hours = projectHoursSummary(
+          budgetedHours: project.budgetedHours,
+          lines: lines,
+        );
+        return _build(
+          context,
+          loggedLabel: formatProjectHours(hours.loggedHours),
+          hours: hours,
+        );
+      },
+    );
+  }
+
+  Widget _build(
+    BuildContext context, {
+    required String loggedLabel,
+    required ProjectHoursSummary? hours,
+  }) {
+    final budgetVsActual = hours?.budgetUsedClamped ?? 0.0;
+    final isOver = hours?.isOverBudget ?? false;
 
     return Card(
       child: Padding(
@@ -103,12 +127,10 @@ class _ContractSummary extends StatelessWidget {
                     icon: Icons.timelapse_outlined,
                   ),
                   KpiTile(
-                    label: 'Actual Hours',
-                    value: '${project.actualHours}',
+                    label: 'Logged Hours',
+                    value: loggedLabel,
                     icon: Icons.check_circle_outline,
-                    color: project.actualHours > project.budgetedHours
-                        ? Colors.red.shade700
-                        : AppColors.navy,
+                    color: isOver ? Colors.red.shade700 : AppColors.navy,
                   ),
                 ],
               );
@@ -133,7 +155,9 @@ class _ContractSummary extends StatelessWidget {
                 ),
                 const SizedBox(width: 12),
                 Text(
-                  '${(budgetVsActual * 100).toStringAsFixed(0)}% of budget',
+                  hours == null
+                      ? '—'
+                      : '${(budgetVsActual * 100).toStringAsFixed(0)}% of budget',
                   style: const TextStyle(
                       fontSize: 11.5,
                       color: AppColors.textSecondary,

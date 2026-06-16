@@ -1,4 +1,5 @@
 import 'baserow_parsing.dart';
+import 'document.dart';
 
 /// Row in Document Folders (783). `Parent` is a self-link for nested folders
 /// (e.g. Drawings → Revisions → Rev C).
@@ -62,6 +63,15 @@ extension DocumentFolderTree on List<DocumentFolder> {
     }
     walk(folderId);
     return out;
+  }
+}
+
+/// Documents visible for a folder scope: all items at root, or only direct
+/// children when scoped to a specific folder (subfolder files stay hidden).
+extension DocumentListScope on List<Document> {
+  List<Document> forFolderScope(int? scopeId) {
+    if (scopeId == null) return this;
+    return where((d) => d.folderId == scopeId).toList();
   }
 }
 

@@ -30,6 +30,9 @@ class DashboardPage extends ConsumerWidget {
             ? 3
             : (c.maxWidth >= AppBreakpoints.dashboardTwoCol ? 2 : 1);
         final pad = AppBreakpoints.pageHorizontalPadding(c.maxWidth);
+        final phone = cols == 1;
+        final aspect = phone ? 0.72 : 1.55;
+
         return SingleChildScrollView(
           padding: EdgeInsets.all(pad),
           child: Column(
@@ -52,15 +55,29 @@ class DashboardPage extends ConsumerWidget {
                 ],
               ),
               const SizedBox(height: 8),
-              GridView.count(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                crossAxisCount: cols,
-                crossAxisSpacing: 12,
-                mainAxisSpacing: 12,
-                childAspectRatio: 1.6,
-                children: cards,
-              ),
+              if (phone)
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var i = 0; i < cards.length; i++) ...[
+                      if (i > 0) const SizedBox(height: 12),
+                      SizedBox(
+                        height: cards[i] is MonthlyCalendarWidgetCard ? 340 : 220,
+                        child: cards[i],
+                      ),
+                    ],
+                  ],
+                )
+              else
+                GridView.count(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  crossAxisCount: cols,
+                  crossAxisSpacing: 12,
+                  mainAxisSpacing: 12,
+                  childAspectRatio: aspect,
+                  children: cards,
+                ),
             ],
           ),
         );

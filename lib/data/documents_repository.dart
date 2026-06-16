@@ -103,4 +103,27 @@ class DocumentsRepository {
     );
     return Document.fromJson(updated);
   }
+
+  Future<Document> updateTitle({
+    required int documentId,
+    required String title,
+  }) async {
+    final trimmed = title.trim();
+    if (trimmed.isEmpty) {
+      throw ArgumentError('Title cannot be empty.');
+    }
+    final updated = await _client.updateRow(
+      AppConstants.tableRowsEndpoint(AppConstants.documentsTableId),
+      documentId,
+      {'Title': trimmed},
+    );
+    return Document.fromJson(updated);
+  }
+
+  Future<void> delete({required int documentId}) async {
+    await _client.deleteRow(
+      AppConstants.tableRowsEndpoint(AppConstants.documentsTableId),
+      documentId,
+    );
+  }
 }

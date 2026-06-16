@@ -5,6 +5,7 @@ import '../../core/layout_breakpoints.dart';
 import '../../core/theme/app_theme.dart';
 import '../../state/active_project_provider.dart';
 import '../../state/active_tab_provider.dart';
+import '../../state/project_tab_permissions.dart';
 import 'project_sidebar.dart';
 import 'project_workspace_scaffold_key.dart';
 import 'tabs/contacts_tab.dart';
@@ -18,6 +19,7 @@ import 'tabs/schedule_of_values_tab.dart';
 import 'tabs/schedule_tab.dart';
 import 'tabs/summary_tab.dart';
 import 'tabs/time_tab.dart';
+import 'tabs/tools_tab.dart';
 
 /// Project workspace: persistent left sidebar + content area that swaps
 /// between the tab widgets. On narrow viewports the sidebar moves into a
@@ -29,10 +31,20 @@ class ProjectPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final project = ref.watch(activeProjectProvider);
     final tab = ref.watch(activeTabProvider);
+    final allowedTabs = ref.watch(allowedProjectTabsProvider);
+    final effectiveTab = allowedTabs.contains(tab) ? tab : ProjectTab.summary;
+
+    if (effectiveTab != tab) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (ref.read(activeTabProvider) == tab) {
+          ref.read(activeTabProvider.notifier).state = effectiveTab;
+        }
+      });
+    }
 
     if (project == null) return const SizedBox.shrink();
 
-    final body = switch (tab) {
+    final body = switch (effectiveTab) {
       ProjectTab.summary => SummaryTab(project: project),
       ProjectTab.details => DetailsTab(project: project),
       ProjectTab.financial => FinancialTab(project: project),
@@ -44,21 +56,25 @@ class ProjectPage extends ConsumerWidget {
       ProjectTab.punchlist => PunchlistTab(project: project),
       ProjectTab.schedule => ScheduleTab(project: project),
       ProjectTab.reports => ReportsTab(project: project),
+      ProjectTab.tools => ToolsTab(project: project),
     };
 
     return LayoutBuilder(
       builder: (context, c) {
         final narrow = AppBreakpoints.showProjectDrawer(c.maxWidth);
         if (narrow) {
+          final drawerWidth = c.maxWidth * 0.85;
           return Scaffold(
             key: projectWorkspaceScaffoldKey,
             drawer: Drawer(
-              width: ProjectSidebar.width,
-              child: ProjectSidebar(
-                onAfterTabSelect: () {
-                  final nav = Navigator.of(context);
-                  if (nav.canPop()) nav.pop();
-                },
+              width: drawerWidth.clamp(220.0, 320.0),
+              child: SafeArea(
+                child: ProjectSidebar(
+                  onAfterTabSelect: () {
+                    final nav = Navigator.of(context);
+                    if (nav.canPop()) nav.pop();
+                  },
+                ),
               ),
             ),
             body: ColoredBox(

@@ -1,7 +1,7 @@
 name: iie_pm
 description: "Inman Industrial Electric — Project Management App"
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.1.0+2
 
 environment:
   sdk: ^3.11.5
@@ -40,6 +40,7 @@ dependencies:
   # tel:/mailto:/https:// from contact + document tabs
   url_launcher: ^6.3.1
   file_picker: ^11.0.2
+  desktop_drop: ^0.5.0
   signature: ^6.3.0
 
 dev_dependencies:

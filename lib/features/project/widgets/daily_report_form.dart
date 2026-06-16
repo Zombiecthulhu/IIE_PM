@@ -6,10 +6,14 @@ import '../../../core/theme/app_theme.dart';
 import '../../../data/baserow_client.dart';
 import '../../../data/daily_reports_repository.dart';
 import '../../../data/file_uploader.dart';
+import '../../../data/weather_repository.dart';
 import '../../../models/employee.dart';
 import '../../../models/project.dart';
+import '../../../state/auth_session_notifier.dart';
 import '../../../state/cross_project_providers.dart';
 import '../../../state/project_data_providers.dart';
+import '../../modules/timekeeping/field_sign_in_support.dart';
+import 'daily_report_defaults.dart';
 import 'photo_picker_field.dart';
 
 /// Modal form for creating a new Daily Report on a project. Picked images are
@@ -46,7 +50,7 @@ class _DailyReportFormDialogState
   final _visitors = TextEditingController();
   final _safetyIncidents = TextEditingController();
   final _delays = TextEditingController();
-  final _workHours = TextEditingController();
+  final _workHours = TextEditingController(text: defaultDailyReportWorkHours());
   final _notes = TextEditingController();
   double _percentComplete = 0;
   Employee? _submittedBy;
@@ -56,6 +60,85 @@ class _DailyReportFormDialogState
   bool _submitting = false;
   String _submittingLabel = 'Submitting…';
   Object? _submitError;
+  bool _loadingDefaults = false;
+  String? _weatherStatus;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _applyDefaults());
+  }
+
+  String _isoDate(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  Future<void> _applyDefaults({bool refreshCrew = true}) async {
+    if (!mounted) return;
+    setState(() {
+      _loadingDefaults = true;
+      _weatherStatus = 'Loading weather…';
+    });
+
+    try {
+      final weather = await loadProjectWeather(
+        repository: ref.read(weatherRepositoryProvider),
+        project: widget.project,
+      );
+      if (!mounted) return;
+      if (weather != null) {
+        setState(() {
+          _weather.text = weather.weather;
+          _temperature.text = weather.temperature;
+          _weatherStatus = null;
+        });
+      } else {
+        setState(() {
+          _weatherStatus = widget.project.locationDisplay == '—'
+              ? 'No project location for weather'
+              : 'Weather unavailable';
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _weatherStatus = 'Weather unavailable');
+      }
+    }
+
+    if (!mounted) return;
+
+    if (refreshCrew) {
+      try {
+        final signs =
+            await ref.read(signInsForDateProvider(_isoDate(_date)).future);
+        if (!mounted) return;
+        final crewIds = crewIdsFromSignIns(signs);
+        setState(() {
+          _selectedCrew
+            ..clear()
+            ..addAll(crewIds);
+          _manpower.text = '${crewIds.length}';
+        });
+      } catch (_) {
+        // Crew defaults are optional; user can pick manually.
+      }
+    }
+
+    if (!mounted) return;
+
+    final employees = await ref.read(allEmployeesProvider.future);
+    if (!mounted) return;
+    if (_submittedBy == null) {
+      final auth = ref.read(authNotifierProvider);
+      final match = employeeForAuth(auth, employees);
+      if (match != null) {
+        setState(() => _submittedBy = match);
+      }
+    }
+
+    if (mounted) {
+      setState(() => _loadingDefaults = false);
+    }
+  }
 
   @visibleForTesting
   void debugAddPhotos(List<PickedPhoto> photos) {
@@ -89,11 +172,11 @@ class _DailyReportFormDialogState
       firstDate: DateTime(2020),
       lastDate: DateTime.now().add(const Duration(days: 1)),
     );
-    if (picked != null) setState(() => _date = picked);
+    if (picked != null) {
+      setState(() => _date = picked);
+      await _applyDefaults(refreshCrew: true);
+    }
   }
-
-  String _isoDate(DateTime d) =>
-      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
@@ -178,16 +261,29 @@ class _DailyReportFormDialogState
                               child: _field(
                                   controller: _weather,
                                   label: 'Weather',
-                                  hint: 'Clear, Rain, Overcast…')),
+                                  hint: 'Clear, Rain, Overcast…',
+                                  readOnly: _loadingDefaults)),
                           const SizedBox(width: 8),
                           SizedBox(
                               width: 140,
                               child: _field(
                                   controller: _temperature,
                                   label: 'Temperature',
-                                  hint: '72°F')),
+                                  hint: '72°F',
+                                  readOnly: _loadingDefaults)),
                         ],
                       ),
+                      if (_weatherStatus != null) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          _weatherStatus!,
+                          style: const TextStyle(
+                            fontSize: 10.5,
+                            color: AppColors.textSecondary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 8),
                       _field(
                         controller: _workPerformed,
@@ -258,7 +354,7 @@ class _DailyReportFormDialogState
                       _field(
                           controller: _workHours,
                           label: 'Work Hours',
-                          hint: '7am – 3:30pm'),
+                          hint: defaultDailyReportWorkHours()),
                       const SizedBox(height: 8),
                       _CrewPicker(
                         async: employeesAsync,
@@ -269,6 +365,7 @@ class _DailyReportFormDialogState
                           } else {
                             _selectedCrew.add(id);
                           }
+                          _manpower.text = '${_selectedCrew.length}';
                         }),
                       ),
                       const SizedBox(height: 8),
@@ -377,6 +474,7 @@ class _DailyReportFormDialogState
     TextInputType? keyboardType,
     List<TextInputFormatter>? inputFormatters,
     String? Function(String?)? validator,
+    bool readOnly = false,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -389,6 +487,7 @@ class _DailyReportFormDialogState
           keyboardType: keyboardType,
           inputFormatters: inputFormatters,
           validator: validator,
+          readOnly: readOnly,
           decoration: InputDecoration(
             isDense: true,
             hintText: hint,

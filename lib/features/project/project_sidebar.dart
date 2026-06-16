@@ -5,6 +5,7 @@ import '../../core/constants.dart';
 import '../../core/theme/app_theme.dart';
 import '../../state/active_project_provider.dart';
 import '../../state/active_tab_provider.dart';
+import '../../state/project_tab_permissions.dart';
 
 /// Left vertical nav for the Project Page.
 ///
@@ -23,6 +24,7 @@ class ProjectSidebar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final active = ref.watch(activeTabProvider);
     final project = ref.watch(activeProjectProvider);
+    final allowedTabs = ref.watch(allowedProjectTabsProvider);
 
     return Container(
       width: width,
@@ -51,6 +53,7 @@ class ProjectSidebar extends ConsumerWidget {
               padding: EdgeInsets.zero,
               children: [
                 for (final tab in ProjectTab.values)
+                  if (allowedTabs.contains(tab))
                   _SidebarItem(
                     tab: tab,
                     selected: tab == active,
@@ -242,7 +245,8 @@ class _SidebarItem extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
           decoration: BoxDecoration(
             border: Border(
               left: BorderSide(
