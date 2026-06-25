@@ -11,7 +11,7 @@ class AppConstants {
   static const String companyName = 'Inman Industrial Electric';
 
   /// Display version (keep in sync with `pubspec.yaml` version).
-  static const String appVersion = '1.1.0';
+  static const String appVersion = '1.3.0';
 
   static String get baserowBaseUrl => BaserowEnv.apiBaseUrl;
 
@@ -51,9 +51,51 @@ class AppConstants {
   /// Toolbox Talks — dated sessions with attendance (create table 790 in Baserow).
   static const int toolboxTalksTableId = 790;
 
+  /// Time attestation questions for kiosk sign-in/out (create table 791).
+  static const int timeAttestationQuestionsTableId = 791;
+
+  /// Append-only audit log for timekeeping corrections (create table 792).
+  static const int timeAuditLogTableId = 792;
+
+  /// Change Orders — contract scope/cost/schedule changes (create table 793).
+  static const int changeOrdersTableId = 793;
+
+  /// Change Order Line Items — cost breakdown rows (create table 794).
+  static const int changeOrderLineItemsTableId = 794;
+
+  /// Append-only audit log for change-order edits (create table 795).
+  static const int changeOrderAuditLogTableId = 795;
+
+  /// Roles allowed to create / edit / approve change orders (financial-class).
+  static const Set<String> changeOrderManagerRoles = {
+    'Office Admin',
+    'Project Manager',
+  };
+
+  static bool isChangeOrderManagerRole(String role) =>
+      changeOrderManagerRoles.contains(role.trim());
+
   /// Baserow user-field names on table [toolboxTalksTableId].
   static const String toolboxTalkProjectFieldName = 'Project';
   static const String toolboxTalkDateFieldName = 'Date';
+
+  /// Employees (745) — 4-digit kiosk PIN set by office admin.
+  static const String employeeTimeClockPinField = 'Time Clock PIN';
+
+  /// Boolean on 788 set by the foreman bulk-attendance grid when a worker is out.
+  static const String field788Absent = 'Absent';
+
+  /// Company default: a full workday is 10 hours (unpaid lunch already excluded).
+  static const num defaultWorkdayHours = 10;
+
+  /// Time is tracked in 15-minute increments throughout the time system.
+  static const int timeIncrementMinutes = 15;
+
+  static const String field788SignOutSignature = 'Sign out Signature';
+  static const String field788SignInAttestations = 'Sign In Attestations';
+  static const String field788SignOutAttestations = 'Sign Out Attestations';
+  static const String field788Source = 'Source';
+  static const String field788RecordedBy = 'Recorded By';
 
   /// Set **true** only if table 788 literally has `Date` = link_row and
   /// `Employee` = date (mis-typed columns). Normal layout: `Date` = work date,

@@ -8,6 +8,7 @@ import '../../state/active_tab_provider.dart';
 import '../../state/project_tab_permissions.dart';
 import 'project_sidebar.dart';
 import 'project_workspace_scaffold_key.dart';
+import 'tabs/change_orders_tab.dart';
 import 'tabs/contacts_tab.dart';
 import 'tabs/details_tab.dart';
 import 'tabs/documents_tab.dart';
@@ -49,6 +50,7 @@ class ProjectPage extends ConsumerWidget {
       ProjectTab.details => DetailsTab(project: project),
       ProjectTab.financial => FinancialTab(project: project),
       ProjectTab.scheduleOfValues => ScheduleOfValuesTab(project: project),
+      ProjectTab.changeOrders => ChangeOrdersTab(project: project),
       ProjectTab.documents => DocumentsTab(project: project),
       ProjectTab.time => TimeTab(project: project),
       ProjectTab.filesPhotos => FilesPhotosTab(project: project),

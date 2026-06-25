@@ -9,6 +9,7 @@ enum AppModule {
   allProjects('All Projects', Icons.work_outline),
   directory('Directory', Icons.perm_contact_calendar_outlined),
   punchlist('Punchlist', Icons.playlist_add_check_circle_outlined),
+  changeOrders('Change Order Log', Icons.published_with_changes_outlined),
   timekeeping('Timekeeping', Icons.fact_check_outlined),
   timeCards('Time Cards', Icons.access_time),
   dailyLogs('Daily Logs', Icons.event_note_outlined),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/constants.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../data/daily_time_sheets_repository.dart';
 import '../../../models/daily_time_sheet.dart';
@@ -10,6 +11,7 @@ import '../../../models/time_entry_line.dart';
 import '../../../state/cross_project_providers.dart';
 import '../../../state/projects_provider.dart';
 import '../../../data/time_repository.dart';
+import '../../../shell/select_project_dialog.dart';
 import 'field_sign_in_support.dart';
 
 /// Edit Time Entry Lines (766) for one Daily Time Sheet (765).
@@ -96,7 +98,7 @@ class _TimeSheetEditorPageState extends ConsumerState<TimeSheetEditorPage> {
       final ea = byId[a.employeeId];
       final eb = byId[b.employeeId];
       if (ea != null && eb != null) {
-        final c = compareEmployeesSignInSort(ea, eb);
+        final c = compareEmployeesByLastName(ea, eb);
         if (c != 0) return c;
       } else if (ea != null) {
         return -1;
@@ -319,14 +321,15 @@ class _TimeSheetEditorPageState extends ConsumerState<TimeSheetEditorPage> {
   /// Dialog to pick employee, project, and hours for a **new person** on the sheet.
   Future<void> _addLineDialog() async {
     final employees = await ref.read(allEmployeesProvider.future);
-    final projects = await ref.read(projectsProvider.future);
     if (!mounted) return;
     final activeEmps = employees.where((e) => e.active).toList()
       ..sort(_empSort);
     final nameCtrl = TextEditingController();
     Employee? emp;
     Project? proj;
-    final regCtrl = TextEditingController(text: '8');
+    final regCtrl = TextEditingController(
+      text: '${AppConstants.defaultWorkdayHours.toInt()}',
+    );
     final otCtrl = TextEditingController(text: '0');
     final notesCtrl = TextEditingController();
     var absent = false;
@@ -364,24 +367,26 @@ class _TimeSheetEditorPageState extends ConsumerState<TimeSheetEditorPage> {
                       onChanged: (v) => setD(() => emp = v),
                     ),
                     const SizedBox(height: 8),
-                    DropdownButtonFormField<Project>(
-                      value: proj,
-                      decoration: const InputDecoration(
-                        labelText: 'Project',
-                        isDense: true,
+                    InkWell(
+                      onTap: () async {
+                        final p = await SelectProjectDialog.pick(ctx);
+                        if (p != null) setD(() => proj = p);
+                      },
+                      child: InputDecorator(
+                        decoration: const InputDecoration(
+                          labelText: 'Project',
+                          isDense: true,
+                          border: OutlineInputBorder(),
+                        ),
+                        child: Text(
+                          proj == null
+                              ? 'Select…'
+                              : '${proj!.projectNumber} — ${proj!.name}',
+                          style: const TextStyle(fontSize: 12),
+                          overflow: TextOverflow.ellipsis,
+                          maxLines: 1,
+                        ),
                       ),
-                      items: [
-                        for (final p in projects)
-                          DropdownMenuItem(
-                            value: p,
-                            child: Text(
-                              '${p.projectNumber} — ${p.name}',
-                              style: const TextStyle(fontSize: 12),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                      ],
-                      onChanged: (v) => setD(() => proj = v),
                     ),
                     const SizedBox(height: 8),
                     Row(
@@ -465,6 +470,28 @@ class _TimeSheetEditorPageState extends ConsumerState<TimeSheetEditorPage> {
 
     final employee = emp!;
     final project = proj!;
+
+    final dup = (_lines ?? const <TimeEntryLine>[]).any(
+      (l) => l.employeeId == employee.id && l.projectId == project.id,
+    );
+    if (dup) {
+      nameCtrl.dispose();
+      regCtrl.dispose();
+      otCtrl.dispose();
+      notesCtrl.dispose();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              '${employee.name} already has a line for ${project.projectNumber} '
+              'on this sheet — edit that row or use Split for a different job.',
+            ),
+            backgroundColor: Colors.red.shade800,
+          ),
+        );
+      }
+      return;
+    }
 
     final reg = num.tryParse(regCtrl.text.trim()) ?? 0;
     final ot = num.tryParse(otCtrl.text.trim()) ?? 0;
@@ -617,8 +644,7 @@ class _TimeSheetEditorPageState extends ConsumerState<TimeSheetEditorPage> {
   }
 }
 
-int _empSort(Employee a, Employee b) =>
-    a.name.toLowerCase().compareTo(b.name.toLowerCase());
+int _empSort(Employee a, Employee b) => compareEmployeesByLastName(a, b);
 
 class _EmployeeSection extends StatelessWidget {
   const _EmployeeSection({
@@ -939,35 +965,33 @@ class _ProjectHoursLineCardState extends ConsumerState<_ProjectHoursLineCard> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Expanded(
-                          child: DropdownButtonFormField<Project>(
-                            value: current,
-                            isExpanded: true,
-                            isDense: true,
-                            decoration: const InputDecoration(
-                              labelText: 'Project',
-                              isDense: true,
-                              contentPadding: EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 8,
+                          child: InkWell(
+                            onTap: () async {
+                              final p =
+                                  await SelectProjectDialog.pick(context);
+                              if (p != null) {
+                                setState(() => _selectedProject = p);
+                              }
+                            },
+                            child: InputDecorator(
+                              decoration: const InputDecoration(
+                                labelText: 'Project',
+                                isDense: true,
+                                border: OutlineInputBorder(),
+                                contentPadding: EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 8,
+                                ),
+                              ),
+                              child: Text(
+                                current == null
+                                    ? 'Select…'
+                                    : '${current.projectNumber} — ${current.name}',
+                                style: const TextStyle(fontSize: 12),
+                                overflow: TextOverflow.ellipsis,
+                                maxLines: 1,
                               ),
                             ),
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: AppColors.textPrimary,
-                            ),
-                            items: [
-                              for (final p in projects)
-                                DropdownMenuItem(
-                                  value: p,
-                                  child: Text(
-                                    '${p.projectNumber} — ${p.name}',
-                                    style: const TextStyle(fontSize: 12),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                            ],
-                            onChanged: (p) =>
-                                setState(() => _selectedProject = p),
                           ),
                         ),
                         const SizedBox(width: 6),

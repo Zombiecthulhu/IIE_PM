@@ -6,7 +6,12 @@ import 'package:signature/signature.dart';
 import '../../../core/theme/app_theme.dart';
 
 /// Returns base64-encoded PNG or null if cancelled.
-Future<String?> showFieldSignInSignatureDialog(BuildContext context) async {
+Future<String?> showFieldSignInSignatureDialog(
+  BuildContext context, {
+  String title = 'Sign to clock in',
+  String prompt =
+      'Draw your signature below to confirm attendance.',
+}) async {
   final controller = SignatureController(
     penStrokeWidth: 2.5,
     penColor: Colors.black,
@@ -24,16 +29,16 @@ Future<String?> showFieldSignInSignatureDialog(BuildContext context) async {
       const canvasH = 180.0;
 
       return AlertDialog(
-        title: const Text('Sign to clock in'),
+        title: Text(title),
         content: SizedBox(
           width: canvasW,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                'Draw your signature below to confirm attendance.',
-                style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+              Text(
+                prompt,
+                style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
               ),
               const SizedBox(height: 12),
               DecoratedBox(

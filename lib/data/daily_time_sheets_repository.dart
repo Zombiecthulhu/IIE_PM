@@ -57,6 +57,12 @@ class DailyTimeSheetsRepository {
     return DailyTimeSheet.fromJson(row);
   }
 
+  /// Deletes the sheet row (765). Cascade the 766 lines first via TimeRepository.
+  Future<void> deleteSheet(int sheetId) async {
+    if (sheetId <= 0) return;
+    await _client.deleteRow(_endpoint, sheetId);
+  }
+
   Future<DailyTimeSheet> update({
     required int sheetId,
     String? status,

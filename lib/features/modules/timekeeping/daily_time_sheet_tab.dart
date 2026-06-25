@@ -2,21 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
-import '../../../core/constants.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../data/daily_time_sheets_repository.dart';
 import '../../../data/time_repository.dart';
 import '../../../models/daily_time_sheet.dart';
-import '../../../models/employee.dart';
-import '../../../models/field_sign_in.dart';
-import '../../../models/project.dart';
-import '../../../models/time_entry_line.dart';
+import '../../../state/auth_session_notifier.dart';
 import '../../../state/cross_project_providers.dart';
-import '../../../state/projects_provider.dart';
 import '../../project/widgets/data_card.dart';
 import '../../project/widgets/empty_state.dart';
 import 'field_sign_in_support.dart';
-import 'time_sheet_editor_page.dart';
+import 'timesheet_grid_page.dart';
 
 final dailyTimeSheetsRecentProvider =
     FutureProvider.autoDispose<List<DailyTimeSheet>>((ref) {
@@ -33,9 +28,7 @@ class DailyTimeSheetTab extends ConsumerStatefulWidget {
 
 class _DailyTimeSheetTabState extends ConsumerState<DailyTimeSheetTab> {
   late DateTime _date;
-  Employee? _foreman;
   var _busy = false;
-  var _userPickedForeman = false;
 
   @override
   void initState() {
@@ -46,98 +39,6 @@ class _DailyTimeSheetTabState extends ConsumerState<DailyTimeSheetTab> {
   String get _ymd =>
       '${_date.year.toString().padLeft(4, '0')}-${_date.month.toString().padLeft(2, '0')}-${_date.day.toString().padLeft(2, '0')}';
 
-  List<Employee> _eligibleForemen(List<Employee> all) {
-    return all
-        .where((e) =>
-            e.active && AppConstants.isDailyTimeSheetForemanRole(e.role))
-        .toList()
-      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-  }
-
-  void _tryDefaultForeman(List<Employee> allEmps, List<FieldSignIn> signs) {
-    if (!mounted || _userPickedForeman || _foreman != null) return;
-    final eligible = _eligibleForemen(allEmps);
-    if (eligible.isEmpty) return;
-
-    final active = activeSignInByEmployee(signs);
-    final onSite = eligible.where((e) => active.containsKey(e.id)).toList()
-      ..sort(compareEmployeesSignInSort);
-    if (onSite.isNotEmpty) {
-      setState(() => _foreman = onSite.first);
-      return;
-    }
-
-    final signedIds = signs.map((s) => s.employeeId).toSet();
-    final signed = eligible.where((e) => signedIds.contains(e.id)).toList()
-      ..sort(compareEmployeesSignInSort);
-    if (signed.isNotEmpty) {
-      setState(() => _foreman = signed.first);
-    }
-  }
-
-  Future<Project?> _pickDefaultProject() async {
-    final ps = await ref.read(projectsProvider.future);
-    if (ps.isEmpty) return null;
-    bool looksActive(Project p) {
-      final s = p.status.toLowerCase();
-      return s.contains('active') && !s.contains('hold');
-    }
-
-    final active = ps.where(looksActive).toList();
-    final pool = active.isNotEmpty ? active : List<Project>.from(ps);
-    pool.sort((a, b) => a.projectNumber.compareTo(b.projectNumber));
-    return pool.first;
-  }
-
-  Future<void> _seedLinesFromSignIns(DailyTimeSheet sheet) async {
-    final signs = await ref.read(signInsForDateProvider(_ymd).future);
-    if (signs.isEmpty) return;
-
-    final employees = await ref.read(allEmployeesProvider.future);
-    final byId = {for (final e in employees) e.id: e};
-    final ids = signs.map((s) => s.employeeId).toSet().toList();
-    ids.sort((a, b) {
-      final ea = byId[a];
-      final eb = byId[b];
-      if (ea != null && eb != null) {
-        return compareEmployeesSignInSort(ea, eb);
-      }
-      return a.compareTo(b);
-    });
-
-    final proj = await _pickDefaultProject();
-    if (proj == null) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'No projects loaded — add time lines manually (one per employee × job).',
-            ),
-          ),
-        );
-      }
-      return;
-    }
-
-    final timeRepo = ref.read(timeRepositoryProvider);
-    for (final eid in ids) {
-      final e = byId[eid];
-      if (e == null || !e.active) continue;
-      final short = e.firstName.trim().isNotEmpty
-          ? e.firstName.trim()
-          : (e.name.split(' ').isNotEmpty ? e.name.split(' ').first : e.name);
-      await timeRepo.createLine(
-        TimeEntryLineInput(
-          name: '$short · ${proj.projectNumber}',
-          dailyTimeSheetId: sheet.id,
-          employeeId: eid,
-          projectId: proj.id,
-        ),
-      );
-    }
-    ref.invalidate(allTimeEntriesProvider);
-  }
-
   Future<void> _pickDate() async {
     final d = await showDatePicker(
       context: context,
@@ -146,41 +47,235 @@ class _DailyTimeSheetTabState extends ConsumerState<DailyTimeSheetTab> {
       lastDate: DateTime.now().add(const Duration(days: 7)),
     );
     if (d != null) {
-      setState(() {
-        _date = d;
-        _foreman = null;
-        _userPickedForeman = false;
-      });
+      setState(() => _date = d);
     }
   }
 
+  Widget _recentTile(DailyTimeSheet s) {
+    final isDraft = s.status.trim().toLowerCase() == 'draft';
+    final color = isDraft ? AppColors.statusPending : AppColors.statusActive;
+    return ListTile(
+      leading: Icon(
+        isDraft ? Icons.edit_note : Icons.check_circle,
+        color: color,
+      ),
+      title: Text('${s.date} · ${s.foremanName}'),
+      subtitle: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Text(
+              isDraft ? 'Draft' : s.status,
+              style: TextStyle(
+                color: color,
+                fontWeight: FontWeight.w700,
+                fontSize: 11,
+              ),
+            ),
+          ),
+        ],
+      ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (isDraft)
+            IconButton(
+              icon: Icon(Icons.delete_outline, color: Colors.red.shade700),
+              tooltip: 'Delete draft',
+              onPressed: _busy ? null : () => _deleteDraft(s),
+            ),
+          const Icon(Icons.chevron_right),
+        ],
+      ),
+      onTap: () => _openSheet(
+        s,
+        date: s.date,
+        foremanName: s.foremanName,
+        foremanId: s.foremanId,
+      ),
+    );
+  }
+
+  Future<void> _deleteDraft(DailyTimeSheet s) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete draft sheet?'),
+        content: Text(
+          'This permanently deletes the ${s.date} draft for ${s.foremanName} '
+          'and all of its time lines. This cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red.shade700),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      final timeRepo = ref.read(timeRepositoryProvider);
+      final lines = await timeRepo.fetchByDailyTimeSheet(s.id);
+      for (final l in lines) {
+        await timeRepo.deleteLine(l.id);
+      }
+      await ref.read(dailyTimeSheetsRepositoryProvider).deleteSheet(s.id);
+      ref.invalidate(allTimeEntriesProvider);
+      ref.invalidate(dailyTimeSheetsRecentProvider);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Draft deleted')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Delete failed: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _openSheet(
+    DailyTimeSheet? sheet, {
+    required String date,
+    required String foremanName,
+    required int foremanId,
+  }) async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => TimesheetGridPage(
+          sheet: sheet,
+          date: date,
+          foremanId: foremanId,
+          foremanName: foremanName,
+        ),
+      ),
+    );
+    ref.invalidate(dailyTimeSheetsRecentProvider);
+    if (mounted) setState(() {});
+  }
+
   Future<void> _openOrCreate() async {
-    if (_foreman == null) {
+    final auth = ref.read(authNotifierProvider);
+    final foremanId = auth.employeeId ?? 0;
+    final foremanName = auth.employeeName;
+    if (foremanId <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Select who is submitting this sheet')),
+        const SnackBar(
+          content: Text(
+            'Your login isn\'t linked to an employee record — ask the office to link it before submitting time.',
+          ),
+        ),
       );
       return;
     }
     setState(() => _busy = true);
     try {
       final repo = ref.read(dailyTimeSheetsRepositoryProvider);
-      var sheet = await repo.findSheet(date: _ymd, foremanId: _foreman!.id);
-      final created = sheet == null;
-      sheet ??= await repo.create(
-        DailyTimeSheetInput(date: _ymd, foremanId: _foreman!.id),
-      );
-      if (created) {
-        await _seedLinesFromSignIns(sheet);
+      final existing = await repo.findSheet(date: _ymd, foremanId: foremanId);
+
+      // Already-submitted guard.
+      if (existing != null &&
+          existing.status.trim().toLowerCase() == 'submitted') {
+        if (!mounted) return;
+        final view = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Already submitted'),
+            content: Text(
+              'A timesheet for $_ymd has already been submitted. '
+              'You can view it, but it can no longer be edited.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('View'),
+              ),
+            ],
+          ),
+        );
+        if (view == true) {
+          await _openSheet(
+            existing,
+            date: existing.date,
+            foremanName: existing.foremanName,
+            foremanId: foremanId,
+          );
+        }
+        return;
       }
+
+      // Existing draft → just reopen it.
+      if (existing != null) {
+        await _openSheet(
+          existing,
+          date: existing.date,
+          foremanName: existing.foremanName,
+          foremanId: foremanId,
+        );
+        return;
+      }
+
+      // New sheet: warn if anyone is still clocked in for the day.
+      final signs = await ref.read(signInsForDateProvider(_ymd).future);
+      final open = signs
+          .where((s) => !s.isAbsent && s.signedOutAt.trim().isEmpty)
+          .toList();
+      if (open.isNotEmpty) {
+        if (!mounted) return;
+        final names = open.map((s) => s.employeeName).take(8).join(', ');
+        final extra = open.length > 8 ? ' and ${open.length - 8} more' : '';
+        final go = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('People still clocked in'),
+            content: Text(
+              '${open.length} ${open.length == 1 ? 'person is' : 'people are'} '
+              'not signed out yet:\n\n$names$extra\n\n'
+              'Their hours will default to 0 until they clock out. '
+              'Create the timesheet anyway?',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Continue'),
+              ),
+            ],
+          ),
+        );
+        if (go != true) return;
+      }
+
       if (!mounted) return;
-      await Navigator.push<void>(
-        context,
-        MaterialPageRoute(
-          builder: (_) => TimeSheetEditorPage(sheet: sheet!),
-        ),
+      await _openSheet(
+        null,
+        date: _ymd,
+        foremanName: foremanName,
+        foremanId: foremanId,
       );
-      ref.invalidate(dailyTimeSheetsRecentProvider);
-      setState(() {});
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -213,12 +308,9 @@ class _DailyTimeSheetTabState extends ConsumerState<DailyTimeSheetTab> {
               onRetry: () => ref.invalidate(signInsForDateProvider(_ymd)),
             ),
           ),
-          data: (signs) {
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              _tryDefaultForeman(emps, signs);
-            });
-
-            final eligible = _eligibleForemen(emps);
+          data: (_) {
+            final auth = ref.watch(authNotifierProvider);
+            final hasEmployee = (auth.employeeId ?? 0) > 0;
 
             return SingleChildScrollView(
               padding: const EdgeInsets.all(16),
@@ -349,32 +441,45 @@ class _DailyTimeSheetTabState extends ConsumerState<DailyTimeSheetTab> {
                           ),
                         ),
                         const SizedBox(height: 12),
-                        DropdownButtonFormField<Employee>(
-                          value: _foreman != null && eligible.contains(_foreman)
-                              ? _foreman
-                              : null,
+                        InputDecorator(
                           decoration: const InputDecoration(
-                            labelText: 'Submitted by (foreman / PM / office)',
+                            labelText: 'Submitted by',
                             isDense: true,
+                            border: OutlineInputBorder(),
                           ),
-                          items: [
-                            for (final e in eligible)
-                              DropdownMenuItem(
-                                value: e,
+                          child: Row(
+                            children: [
+                              const Icon(Icons.person, size: 18),
+                              const SizedBox(width: 8),
+                              Expanded(
                                 child: Text(
-                                  '${e.name} (${e.role})',
-                                  overflow: TextOverflow.ellipsis,
+                                  hasEmployee
+                                      ? auth.employeeName
+                                      : 'Login not linked to an employee',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                    color: hasEmployee
+                                        ? null
+                                        : Colors.red.shade700,
+                                  ),
                                 ),
                               ),
-                          ],
-                          onChanged: (v) => setState(() {
-                            _foreman = v;
-                            _userPickedForeman = true;
-                          }),
+                            ],
+                          ),
                         ),
+                        if (!hasEmployee) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            'Ask the office to link your login to an employee record before submitting time.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Colors.red.shade700,
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 12),
                         FilledButton.icon(
-                          onPressed: _busy ? null : _openOrCreate,
+                          onPressed: _busy || !hasEmployee ? null : _openOrCreate,
                           icon: _busy
                               ? const SizedBox(
                                   width: 18,
@@ -384,7 +489,7 @@ class _DailyTimeSheetTabState extends ConsumerState<DailyTimeSheetTab> {
                                   ),
                                 )
                               : const Icon(Icons.open_in_new, size: 18),
-                          label: const Text('Open / create sheet'),
+                          label: const Text('Open / create grid'),
                         ),
                       ],
                     ),
@@ -408,24 +513,7 @@ class _DailyTimeSheetTabState extends ConsumerState<DailyTimeSheetTab> {
                           }
                           return Column(
                             children: [
-                              for (final s in recent)
-                                ListTile(
-                                  title: Text(
-                                    '${s.date} · ${s.foremanName} · ${s.status}',
-                                  ),
-                                  trailing: const Icon(Icons.chevron_right),
-                                  onTap: () async {
-                                    await Navigator.push<void>(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) =>
-                                            TimeSheetEditorPage(sheet: s),
-                                      ),
-                                    );
-                                    ref.invalidate(
-                                        dailyTimeSheetsRecentProvider);
-                                  },
-                                ),
+                              for (final s in recent) _recentTile(s),
                             ],
                           );
                         },

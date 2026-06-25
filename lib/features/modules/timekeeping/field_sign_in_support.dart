@@ -34,6 +34,27 @@ int signInRoleRank(String role) {
   return i >= 0 ? i : signInRoleSectionOrder.length;
 }
 
+/// Last name used for sorting; falls back to the last token of the full name.
+String effectiveLastName(Employee e) {
+  final l = e.lastName.trim();
+  if (l.isNotEmpty) return l;
+  return lastNameFromFullName(e.name);
+}
+
+/// Best-effort last name from a "First Last" style string.
+String lastNameFromFullName(String full) {
+  final parts = full.trim().split(RegExp(r'\s+'));
+  return parts.isEmpty ? full.trim() : parts.last;
+}
+
+/// Pure alphabetical by last name, then first name (the time-system default).
+int compareEmployeesByLastName(Employee a, Employee b) {
+  final c =
+      effectiveLastName(a).toLowerCase().compareTo(effectiveLastName(b).toLowerCase());
+  if (c != 0) return c;
+  return a.firstName.toLowerCase().compareTo(b.firstName.toLowerCase());
+}
+
 /// Classification first (see [signInRoleSectionOrder]), then last name, first name.
 int compareEmployeesSignInSort(Employee a, Employee b) {
   final r = signInRoleRank(a.role).compareTo(signInRoleRank(b.role));
@@ -45,8 +66,8 @@ int compareEmployeesSignInSort(Employee a, Employee b) {
   return a.firstName.toLowerCase().compareTo(b.firstName.toLowerCase());
 }
 
-/// Same ordering as the kiosk list: role section, then last/first name;
-/// then sign-in time when the same employee has multiple rows.
+/// Alphabetical by last name, then first name; then sign-in time when the same
+/// employee has multiple rows.
 int compareFieldSignInsSheetOrder(
   FieldSignIn a,
   FieldSignIn b,
@@ -55,14 +76,15 @@ int compareFieldSignInsSheetOrder(
   final ea = employeeById[a.employeeId];
   final eb = employeeById[b.employeeId];
   if (ea != null && eb != null) {
-    final c = compareEmployeesSignInSort(ea, eb);
+    final c = compareEmployeesByLastName(ea, eb);
     if (c != 0) return c;
   } else {
-    if (ea != null) return -1;
-    if (eb != null) return 1;
-    final byName =
-        a.employeeName.toLowerCase().compareTo(b.employeeName.toLowerCase());
-    if (byName != 0) return byName;
+    final la = (ea != null ? effectiveLastName(ea) : lastNameFromFullName(a.employeeName))
+        .toLowerCase();
+    final lb = (eb != null ? effectiveLastName(eb) : lastNameFromFullName(b.employeeName))
+        .toLowerCase();
+    final byLast = la.compareTo(lb);
+    if (byLast != 0) return byLast;
   }
   return a.signedInAt.compareTo(b.signedInAt);
 }

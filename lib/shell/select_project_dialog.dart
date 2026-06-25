@@ -11,13 +11,40 @@ import '../state/projects_provider.dart';
 
 /// Modal listing projects from Baserow with search, sort, and status filter.
 class SelectProjectDialog extends ConsumerStatefulWidget {
-  const SelectProjectDialog({super.key});
+  const SelectProjectDialog({
+    super.key,
+    this.returnSelection = false,
+    this.initialStatus,
+  });
+
+  /// When true, tapping a project pops it back to the caller instead of
+  /// switching the app's active project/navigation.
+  final bool returnSelection;
+
+  /// Optional status (matched case-insensitively, contains) preselected on open.
+  final String? initialStatus;
 
   static Future<void> show(BuildContext context) {
     return showDialog(
       context: context,
       barrierDismissible: true,
       builder: (_) => const SelectProjectDialog(),
+    );
+  }
+
+  /// Opens the picker in value-returning mode; resolves to the chosen project
+  /// (or null if dismissed). Defaults the status filter to Active.
+  static Future<Project?> pick(
+    BuildContext context, {
+    String? initialStatus = 'Active',
+  }) {
+    return showDialog<Project>(
+      context: context,
+      barrierDismissible: true,
+      builder: (_) => SelectProjectDialog(
+        returnSelection: true,
+        initialStatus: initialStatus,
+      ),
     );
   }
 
@@ -43,6 +70,7 @@ class _SelectProjectDialogState extends ConsumerState<SelectProjectDialog> {
   String _query = '';
   _SortMode _sort = _SortMode.jobNumberAsc;
   String? _statusFilter;
+  bool _statusInit = false;
 
   @override
   void dispose() {
@@ -89,6 +117,21 @@ class _SelectProjectDialogState extends ConsumerState<SelectProjectDialog> {
                     if (p.status.isNotEmpty) p.status,
                 }.toList()
                   ..sort();
+                if (!_statusInit) {
+                  _statusInit = true;
+                  final want = widget.initialStatus?.toLowerCase();
+                  if (want != null && want.isNotEmpty) {
+                    final match = statuses.firstWhere(
+                      (s) => s.toLowerCase().contains(want),
+                      orElse: () => '',
+                    );
+                    if (match.isNotEmpty) {
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (mounted) setState(() => _statusFilter = match);
+                      });
+                    }
+                  }
+                }
                 return _Toolbar(
                   sort: _sort,
                   onSort: (s) => setState(() => _sort = s),
@@ -170,6 +213,10 @@ class _SelectProjectDialogState extends ConsumerState<SelectProjectDialog> {
   }
 
   void _onTap(Project p) {
+    if (widget.returnSelection) {
+      Navigator.of(context).pop(p);
+      return;
+    }
     ref.read(activeModuleProvider.notifier).state = null;
     ref.read(activeProjectProvider.notifier).state = p;
     ref.read(activeTabProvider.notifier).state = ProjectTab.summary;

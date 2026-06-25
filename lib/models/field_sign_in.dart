@@ -12,6 +12,30 @@ String _kWorkDate() => AppConstants.field788SwappedEmployeeAndDate
     ? 'Employee'
     : 'Date';
 
+enum SignInSource { kiosk, foreman, office }
+
+SignInSource signInSourceFromString(String raw) {
+  switch (raw.trim().toLowerCase()) {
+    case 'foreman':
+      return SignInSource.foreman;
+    case 'office':
+      return SignInSource.office;
+    default:
+      return SignInSource.kiosk;
+  }
+}
+
+String signInSourceLabel(SignInSource s) {
+  switch (s) {
+    case SignInSource.kiosk:
+      return 'Kiosk';
+    case SignInSource.foreman:
+      return 'Foreman';
+    case SignInSource.office:
+      return 'Office';
+  }
+}
+
 /// Row in Field Sign-Ins (788).
 class FieldSignIn {
   const FieldSignIn({
@@ -25,6 +49,11 @@ class FieldSignIn {
     required this.notes,
     required this.dailyTimeSheetId,
     this.signature = '',
+    this.signOutSignature = '',
+    this.signInAttestationsJson = '',
+    this.signOutAttestationsJson = '',
+    this.source = '',
+    this.isAbsent = false,
   });
 
   final int id;
@@ -40,6 +69,13 @@ class FieldSignIn {
   final int dailyTimeSheetId;
   /// Base64 PNG from Baserow long_text `Signature` (no `data:` prefix).
   final String signature;
+  final String signOutSignature;
+  final String signInAttestationsJson;
+  final String signOutAttestationsJson;
+  final String source;
+  final bool isAbsent;
+
+  bool get isClockedIn => !isAbsent && signedOutAt.trim().isEmpty;
 
   factory FieldSignIn.fromJson(Map<String, dynamic> json) {
     final ek = _kEmployeeLink();
@@ -52,10 +88,33 @@ class FieldSignIn {
       signedInAt: asString(json[AppConstants.field788SignedInAt]),
       signedOutAt: asString(json[AppConstants.field788SignedOut]),
       signature: asString(json[AppConstants.field788Signature]),
-      recordedById: firstLinkId(json['Recorded By']),
+      signOutSignature: asString(json[AppConstants.field788SignOutSignature]),
+      signInAttestationsJson:
+          asString(json[AppConstants.field788SignInAttestations]),
+      signOutAttestationsJson:
+          asString(json[AppConstants.field788SignOutAttestations]),
+      recordedById: firstLinkId(json[AppConstants.field788RecordedBy]),
       notes: asString(json[AppConstants.field788Notes]),
       dailyTimeSheetId: firstLinkId(json['Daily Time Sheet']),
+      source: asString(json[AppConstants.field788Source]),
+      isAbsent: asBool(json[AppConstants.field788Absent]),
     );
+  }
+
+  Map<String, dynamic> auditSnapshot() {
+    return {
+      'employeeId': employeeId,
+      'date': date,
+      'signedInAt': signedInAt,
+      'signedOutAt': signedOutAt,
+      'absent': isAbsent,
+      'notes': notes,
+      'source': source,
+      'hasSignInSignature': signature.isNotEmpty,
+      'hasSignOutSignature': signOutSignature.isNotEmpty,
+      'signInAttestations': signInAttestationsJson,
+      'signOutAttestations': signOutAttestationsJson,
+    };
   }
 }
 
@@ -71,7 +130,7 @@ String _normalizeWorkDate(String raw) {
 }
 
 /// Baserow 788 `Date` is `date_include_time`: local calendar day at 00:00, as UTC.
-String _baserowDateCell(String yyyyMmDd) {
+String baserow788WorkDateCell(String yyyyMmDd) {
   final y = yyyyMmDd.trim();
   if (y.length == 10 && y[4] == '-' && y[7] == '-') {
     return baserowLocalDayStartUtcIso(y);
@@ -89,6 +148,11 @@ class FieldSignInInput {
     this.notes = '',
     this.dailyTimeSheetId,
     this.signatureBase64,
+    this.signOutSignatureBase64,
+    this.signInAttestationsJson = '',
+    this.signOutAttestationsJson = '',
+    this.source,
+    this.absent,
   });
 
   final int employeeId;
@@ -98,17 +162,22 @@ class FieldSignInInput {
   final int? recordedById;
   final String notes;
   final int? dailyTimeSheetId;
-  /// Raw base64 PNG bytes (no `data:` prefix) when [AppConstants.field788SendSignature].
   final String? signatureBase64;
+  final String? signOutSignatureBase64;
+  final String signInAttestationsJson;
+  final String signOutAttestationsJson;
+  final SignInSource? source;
+  final bool? absent;
 
-  Map<String, dynamic> toBaserowBody() {
+  Map<String, dynamic> toBaserowBody({bool includeSignInTime = true}) {
     final ek = _kEmployeeLink();
     final dk = _kWorkDate();
     final body = <String, dynamic>{
       ek: [employeeId],
-      dk: _baserowDateCell(date),
-      AppConstants.field788SignedInAt: signedInAtIso,
-      if (recordedById != null && recordedById! > 0) 'Recorded By': [recordedById],
+      dk: baserow788WorkDateCell(date),
+      if (includeSignInTime) AppConstants.field788SignedInAt: signedInAtIso,
+      if (recordedById != null && recordedById! > 0)
+        AppConstants.field788RecordedBy: [recordedById],
       if (notes.isNotEmpty) AppConstants.field788Notes: notes,
       if (dailyTimeSheetId != null && dailyTimeSheetId! > 0)
         'Daily Time Sheet': [dailyTimeSheetId],
@@ -122,6 +191,26 @@ class FieldSignInInput {
         sig != null &&
         sig.isNotEmpty) {
       body[AppConstants.field788Signature] = sig;
+    }
+    final outSig = signOutSignatureBase64?.trim();
+    if (AppConstants.field788SendSignature &&
+        outSig != null &&
+        outSig.isNotEmpty) {
+      body[AppConstants.field788SignOutSignature] = outSig;
+    }
+    if (signInAttestationsJson.trim().isNotEmpty) {
+      body[AppConstants.field788SignInAttestations] =
+          signInAttestationsJson.trim();
+    }
+    if (signOutAttestationsJson.trim().isNotEmpty) {
+      body[AppConstants.field788SignOutAttestations] =
+          signOutAttestationsJson.trim();
+    }
+    if (source != null) {
+      body[AppConstants.field788Source] = signInSourceLabel(source!);
+    }
+    if (absent != null) {
+      body[AppConstants.field788Absent] = absent;
     }
     return body;
   }

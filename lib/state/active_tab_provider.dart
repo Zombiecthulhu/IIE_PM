@@ -7,6 +7,7 @@ enum ProjectTab {
   details('Details', Icons.info_outline),
   financial('Financial', Icons.attach_money),
   scheduleOfValues('Schedule of Values', Icons.list_alt_outlined),
+  changeOrders('Change Orders', Icons.published_with_changes_outlined),
   documents('Documents', Icons.description_outlined),
   time('Time', Icons.schedule_outlined),
   filesPhotos('Files & Photos', Icons.photo_library_outlined),

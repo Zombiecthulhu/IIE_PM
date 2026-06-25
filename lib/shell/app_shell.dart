@@ -5,6 +5,7 @@ import '../core/layout_breakpoints.dart';
 import '../features/dashboard/dashboard_page.dart';
 import '../features/modules/all_projects_page.dart';
 import '../features/modules/calendar_page.dart';
+import '../features/modules/change_orders_module_page.dart';
 import '../features/modules/daily_logs_page.dart';
 import '../features/modules/directory_page.dart';
 import '../features/modules/files_photos_module_page.dart';
@@ -85,6 +86,7 @@ class AppShell extends ConsumerWidget {
       AppModule.allProjects => const AllProjectsPage(),
       AppModule.directory => const DirectoryPage(),
       AppModule.punchlist => const PunchlistModulePage(),
+      AppModule.changeOrders => const ChangeOrdersModulePage(),
       AppModule.timekeeping => const TimekeepingPage(),
       AppModule.timeCards => const TimeCardsPage(),
       AppModule.dailyLogs => const DailyLogsPage(),

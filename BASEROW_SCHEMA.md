@@ -29,8 +29,13 @@ Database **195**  ·  Workspace **131**  ·  Host `iie.inman-electric.com`
 | 788 | **Field Sign-Ins** (digital attendance) | 0 | Employee + Date |
 | 789 | **Toolbox Talk Topics** | 0 | Topic |
 | 790 | **Toolbox Talks** (sessions + attendance) | 0 | Date |
+| 791 | **Time Attestation Questions** (kiosk sign-in/out) | 0 | Question |
+| 792 | **Time Audit Log** (append-only corrections) | 0 | Timestamp |
+| 793 | **Change Orders** (contract scope/cost/schedule changes) | 0 | Number |
+| 794 | **Change Order Line Items** (cost breakdown rows) | 0 | Name |
+| 795 | **Change Order Audit Log** (append-only edits) | 0 | Timestamp |
 
-> **Create tables 789 and 790 in Baserow** if they do not exist. See sections below. The app uses `AppConstants.toolboxTalkTopicsTableId` and `toolboxTalksTableId`.
+> **Create tables 789–795 in Baserow** if they do not exist. See sections below. The app uses `AppConstants.toolboxTalkTopicsTableId`, `toolboxTalksTableId`, `timeAttestationQuestionsTableId`, `timeAuditLogTableId`, `changeOrdersTableId`, `changeOrderLineItemsTableId`, and `changeOrderAuditLogTableId`.
 
 ## 745 — Employees
 
@@ -50,6 +55,7 @@ Database **195**  ·  Workspace **131**  ·  Host `iie.inman-electric.com`
 | `Period` | single_select | 1st, 2nd, 3rd, 4th, 5th, 6th, CW4, CW1 |
 | `Brunswick Cellulose Testing - Password` | text |  |
 | `Brunswick Cellulose Testing Expiration` | date |  |
+| `Time Clock PIN` | text | optional; **4 digits** set by office admin for kiosk self-identification |
 
 ## 746 — Customers / Companies
 
@@ -307,6 +313,11 @@ Digital sign-in / attendance. Schema on DB 195:
 | `Daily Time Sheet` | link_row | optional -> 765 |
 | `Signed out at` | date | optional; includes time — same UTC ISO when set |
 | `Signature` | long_text | optional; base64 PNG from sign-in pad when `field788SendSignature` is true |
+| `Sign out Signature` | long_text | optional; base64 PNG from sign-out pad |
+| `Sign In Attestations` | long_text | optional; JSON map `{questionId: true/false}` |
+| `Sign Out Attestations` | long_text | optional; JSON map `{questionId: true/false}` |
+| `Source` | single_select | optional; Kiosk, Foreman, Office |
+| `Absent` | boolean | optional; set by the foreman bulk-attendance grid when a worker is out for the day (no in/out time) |
 
 `AppConstants.field788SwappedEmployeeAndDate` should stay **`false`** for this layout. Set **`true`** only if someone mis-labels columns so the link lives under `Date` and the calendar day under `Employee`.
 
@@ -333,6 +344,90 @@ Digital sign-in / attendance. Schema on DB 195:
 | `Location` | text | optional |
 | `Notes` | long_text | optional |
 | `Created on` | created_on | auto |
+
+## 791 — Time Attestation Questions
+
+Kiosk checkbox prompts (office configures in Baserow):
+
+| field | type | extra |
+|-------|------|-------|
+| `Question` | text | **PRIMARY** |
+| `Applies To` | single_select | Sign In, Sign Out, Both |
+| `Required` | boolean | block submit when unchecked |
+| `Active` | boolean | default true |
+| `Sort Order` | number | display order |
+
+## 792 — Time Audit Log
+
+Append-only audit trail for foreman corrections and status changes:
+
+| field | type | extra |
+|-------|------|-------|
+| `Timestamp` | date | includes time — ISO from app |
+| `Actor` | link_row | -> table 745 |
+| `Action` | single_select | Create, Update, Delete, Correct |
+| `Entity` | single_select | Sign-In, Time Sheet, Time Line |
+| `Entity Row ID` | number | Baserow row id |
+| `Summary` | text | human-readable one-liner |
+| `Before` | long_text | JSON snapshot (changed fields only) |
+| `After` | long_text | JSON snapshot |
+| `Reason` | long_text | required for foreman corrections |
+
+## 793 — Change Orders
+
+Contract change orders (scope / cost / schedule). Supersedes the ad-hoc `C/O` multi-select on Quotes (764):
+
+| field | type | extra |
+|-------|------|-------|
+| `Number` | text | **PRIMARY**; per-project sequence e.g. `CO-001` |
+| `Title` | text | short summary |
+| `Project` | link_row | -> table 749 |
+| `Status` | single_select | Draft, Submitted, Approved, Rejected, Void |
+| `Pricing Method` | single_select | Lump Sum, T&M, Unit Price |
+| `Reason` | single_select | Design Change, Field Condition, Owner Request, RFI, Unforeseen Condition, Code Requirement, Other |
+| `Description` | long_text | scope of the change |
+| `Cost Impact` | number | app-written sum of line items (cached so log/reports avoid per-CO fetches) |
+| `Schedule Impact Days` | number | calendar days added (can be negative) |
+| `Date Initiated` | date |  |
+| `Date Submitted` | date |  |
+| `Date Approved` | date |  |
+| `Requested By` | link_row | -> table 745 |
+| `Approved By` | link_row | -> table 745 |
+| `Customer PO #` | text | optional |
+| `Attachments` | file | optional |
+| `Notes` | long_text | optional |
+| `Created On` | created_on | auto |
+
+## 794 — Change Order Line Items
+
+Cost breakdown rows under a change order:
+
+| field | type | extra |
+|-------|------|-------|
+| `Name` | text | **PRIMARY** |
+| `Change Order` | link_row | -> table 793 |
+| `Type` | single_select | Labor, Material, Equipment, Subcontractor, Other |
+| `Description` | text |  |
+| `Quantity` | number | allow decimals |
+| `Unit` | text | e.g. EA, HR, LF |
+| `Unit Cost` | number | allow decimals |
+| `Markup %` | number | percent, e.g. 15 |
+| `Line Total` | formula | `field('Quantity')*field('Unit Cost')*(1+field('Markup %')/100)` |
+
+## 795 — Change Order Audit Log
+
+Append-only audit trail for change-order edits and status changes:
+
+| field | type | extra |
+|-------|------|-------|
+| `Timestamp` | date | includes time — ISO from app |
+| `Actor` | link_row | -> table 745 |
+| `Action` | single_select | Create, Update, Status Change, Delete |
+| `Entity Row ID` | number | Baserow row id of the change order |
+| `Summary` | text | human-readable one-liner |
+| `Before` | long_text | JSON snapshot (changed fields only) |
+| `After` | long_text | JSON snapshot |
+| `Reason` | long_text | optional |
 
 ---
 

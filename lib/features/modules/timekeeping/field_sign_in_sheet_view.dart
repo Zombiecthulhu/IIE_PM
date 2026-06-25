@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,11 +10,66 @@ import 'package:printing/printing.dart';
 
 import '../../../core/baserow_datetime.dart';
 import '../../../core/constants.dart';
+import '../../../core/pdf_theme.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../data/sign_ins_repository.dart';
 import '../../../models/employee.dart';
 import '../../../models/field_sign_in.dart';
 import 'field_sign_in_support.dart';
+
+/// Label shown in the signature column when a row has no signature image.
+/// Foreman/office-entered rows say so explicitly; absences are marked.
+String signatureFallbackLabel(FieldSignIn s) {
+  if (s.isAbsent) return 'Absent';
+  final src = s.source.trim();
+  if (src.isNotEmpty) {
+    final parsed = signInSourceFromString(src);
+    if (parsed == SignInSource.foreman) return 'Entered by foreman';
+    if (parsed == SignInSource.office) return 'Entered by office';
+  }
+  return '—';
+}
+
+/// Best-effort decode of a stored signature into PNG bytes.
+///
+/// Tolerates `data:image/...;base64,` prefixes, embedded whitespace/newlines,
+/// url-safe base64, and missing padding — any of which would otherwise make
+/// `base64Decode` throw and the signature silently render as a text label.
+Uint8List? decodeSignatureBytes(String raw) {
+  var s = raw.trim();
+  if (s.isEmpty) return null;
+  if (s.startsWith('data:')) {
+    final comma = s.indexOf(',');
+    if (comma != -1) s = s.substring(comma + 1);
+  }
+  s = s.replaceAll(RegExp(r'\s'), '');
+  s = s.replaceAll('-', '+').replaceAll('_', '/');
+  final mod = s.length % 4;
+  if (mod != 0) s = s.padRight(s.length + (4 - mod), '=');
+  try {
+    final bytes = base64Decode(s);
+    if (bytes.isEmpty || !_looksLikeImage(bytes)) return null;
+    return bytes;
+  } catch (_) {
+    return null;
+  }
+}
+
+/// True when [bytes] begin with a known raster-image magic number. Guards the
+/// PDF/preview from feeding corrupt data to the image decoder (which would
+/// render a broken-image box).
+bool _looksLikeImage(Uint8List b) {
+  if (b.length < 4) return false;
+  // PNG: 89 50 4E 47
+  if (b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47) return true;
+  // JPEG: FF D8 FF
+  if (b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF) return true;
+  // GIF: 47 49 46 38
+  if (b[0] == 0x47 && b[1] == 0x49 && b[2] == 0x46 && b[3] == 0x38) return true;
+  // BMP: 42 4D
+  if (b[0] == 0x42 && b[1] == 0x4D) return true;
+  return false;
+}
 
 String _fmtTime(String? iso) {
   if (iso == null || iso.trim().isEmpty) return '—';
@@ -23,40 +79,47 @@ String _fmtTime(String? iso) {
 }
 
 /// Full-day sheet (all sign-ins for the work date) for print/PDF.
-pw.Document buildFieldSignInDayPdf({
+Future<pw.Document> buildFieldSignInDayPdf({
   required String workDateYmd,
   required String workDateFormatted,
   required List<FieldSignIn> allForDay,
   required Map<int, Employee> employeeById,
   required DateTime generatedAt,
-}) {
+}) async {
   final rowData = allForDay.map((s) {
     final emp = employeeById[s.employeeId];
     final role = emp?.role.trim().isNotEmpty == true ? emp!.role : '—';
-    final inStr = _fmtTime(s.signedInAt);
+    final inStr = s.isAbsent ? 'ABSENT' : _fmtTime(s.signedInAt);
     final outRaw = s.signedOutAt.trim();
-    final outStr = outRaw.isEmpty ? '—' : _fmtTime(outRaw);
-    final hrs = formatSignInHoursWorkedForSheet(s, generatedAt);
+    final outStr = s.isAbsent
+        ? '—'
+        : (outRaw.isEmpty ? '—' : _fmtTime(outRaw));
+    final hrs = s.isAbsent ? '—' : formatSignInHoursWorkedForSheet(s, generatedAt);
     final noteTxt = s.notes.trim();
     final noteShort = noteTxt.isEmpty
         ? '—'
         : (noteTxt.length > 80 ? '${noteTxt.substring(0, 77)}…' : noteTxt);
     pw.Widget sigCell;
-    final raw = s.signature.trim();
-    if (raw.isEmpty) {
-      sigCell = pw.Text('—', style: const pw.TextStyle(fontSize: 8));
+    final raw = s.signOutSignature.trim().isNotEmpty
+        ? s.signOutSignature.trim()
+        : s.signature.trim();
+    final bytes = decodeSignatureBytes(raw);
+    if (bytes == null) {
+      sigCell = pw.Text(
+        _pdfSafe(signatureFallbackLabel(s)),
+        style: pw.TextStyle(
+          fontSize: 7,
+          fontStyle: pw.FontStyle.italic,
+          color: PdfColors.grey700,
+        ),
+      );
     } else {
-      try {
-        final bytes = base64Decode(raw);
-        sigCell = pw.Image(
-          pw.MemoryImage(bytes),
-          width: 64,
-          height: 28,
-          fit: pw.BoxFit.contain,
-        );
-      } catch (_) {
-        sigCell = pw.Text('—', style: const pw.TextStyle(fontSize: 8));
-      }
+      sigCell = pw.Image(
+        pw.MemoryImage(bytes),
+        width: 64,
+        height: 28,
+        fit: pw.BoxFit.contain,
+      );
     }
     return (
       name: s.employeeName,
@@ -69,7 +132,7 @@ pw.Document buildFieldSignInDayPdf({
     );
   }).toList();
 
-  final doc = pw.Document();
+  final doc = pw.Document(theme: await pdfUnicodeTheme());
   doc.addPage(
     pw.MultiPage(
       build: (ctx) => [
@@ -147,24 +210,33 @@ pw.Document buildFieldSignInDayPdf({
   return doc;
 }
 
+/// The built-in Helvetica PDF font has no glyphs for em/en dashes or ellipsis,
+/// which render as broken "tofu" boxes. Swap them for ASCII equivalents.
+String _pdfSafe(String t) =>
+    t.replaceAll('—', '-').replaceAll('–', '-').replaceAll('…', '...');
+
 pw.Widget _pdfHdr(String t) => pw.Padding(
       padding: const pw.EdgeInsets.all(5),
       child: pw.Text(
-        t,
+        _pdfSafe(t),
         style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold),
       ),
     );
 
 pw.Widget _pdfCell(String t) => pw.Padding(
       padding: const pw.EdgeInsets.all(5),
-      child: pw.Text(t, style: const pw.TextStyle(fontSize: 8)),
+      child: pw.Text(_pdfSafe(t), style: const pw.TextStyle(fontSize: 8)),
     );
 
-Widget _signaturePreview(String raw) {
-  final t = raw.trim();
-  if (t.isEmpty) {
+Widget _signaturePreview(FieldSignIn s) {
+  final t = s.signOutSignature.trim().isNotEmpty
+      ? s.signOutSignature.trim()
+      : s.signature.trim();
+  final bytes = decodeSignatureBytes(t);
+  if (bytes == null) {
+    final label = signatureFallbackLabel(s);
     return Text(
-      'No signature',
+      label == '—' ? 'No signature' : label,
       style: TextStyle(
         fontSize: 12,
         color: Colors.grey.shade600,
@@ -172,28 +244,17 @@ Widget _signaturePreview(String raw) {
       ),
     );
   }
-  try {
-    final bytes = base64Decode(t);
-    if (bytes.isEmpty) {
-      return const Text('—', style: TextStyle(color: AppColors.textSecondary));
-    }
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(4),
-      child: Container(
-        color: Colors.white,
-        constraints: const BoxConstraints(maxHeight: 72, maxWidth: 200),
-        child: Image.memory(
-          bytes,
-          fit: BoxFit.contain,
-        ),
+  return ClipRRect(
+    borderRadius: BorderRadius.circular(4),
+    child: Container(
+      color: Colors.white,
+      constraints: const BoxConstraints(maxHeight: 72, maxWidth: 200),
+      child: Image.memory(
+        bytes,
+        fit: BoxFit.contain,
       ),
-    );
-  } catch (_) {
-    return const Text(
-      '(invalid signature data)',
-      style: TextStyle(color: AppColors.textSecondary, fontSize: 11),
-    );
-  }
+    ),
+  );
 }
 
 Future<void> showFieldSignInSheetViewer(
@@ -366,7 +427,7 @@ class _SignInSheetDialogState extends ConsumerState<_SignInSheetDialog> {
                       onPressed: _rows.isEmpty
                           ? null
                           : () async {
-                              final doc = buildFieldSignInDayPdf(
+                              final doc = await buildFieldSignInDayPdf(
                                 workDateYmd: widget.workDateYmd,
                                 workDateFormatted: dateFmt,
                                 allForDay: _rows,
@@ -408,13 +469,17 @@ class _SignInSheetDialogState extends ConsumerState<_SignInSheetDialog> {
                         final role = emp?.role.trim().isNotEmpty == true
                             ? emp!.role
                             : '—';
-                        final inStr = _fmtTime(s.signedInAt);
+                        final inStr =
+                            s.isAbsent ? 'Absent' : _fmtTime(s.signedInAt);
                         final outRaw = s.signedOutAt.trim();
-                        final outStr = outRaw.isEmpty
-                            ? 'Still on site'
-                            : _fmtTime(outRaw);
-                        final hrs =
-                            formatSignInHoursWorkedForSheet(s, now);
+                        final outStr = s.isAbsent
+                            ? '—'
+                            : (outRaw.isEmpty
+                                ? 'Still on site'
+                                : _fmtTime(outRaw));
+                        final hrs = s.isAbsent
+                            ? '—'
+                            : formatSignInHoursWorkedForSheet(s, now);
                         final hasNote = s.notes.trim().isNotEmpty;
                         final saving = _busyId == s.id;
                         return Padding(
@@ -512,7 +577,7 @@ class _SignInSheetDialogState extends ConsumerState<_SignInSheetDialog> {
                                 ),
                               ),
                               const SizedBox(height: 4),
-                              _signaturePreview(s.signature),
+                              _signaturePreview(s),
                             ],
                           ),
                         );
@@ -534,7 +599,7 @@ class _SignInSheetDialogState extends ConsumerState<_SignInSheetDialog> {
                     onPressed: _rows.isEmpty
                         ? null
                         : () async {
-                            final doc = buildFieldSignInDayPdf(
+                            final doc = await buildFieldSignInDayPdf(
                               workDateYmd: widget.workDateYmd,
                               workDateFormatted: dateFmt,
                               allForDay: _rows,

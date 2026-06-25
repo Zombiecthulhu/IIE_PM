@@ -29,6 +29,7 @@ Set<AppModule> allowedModules(AuthState auth) {
       AppModule.allProjects,
       AppModule.directory,
       AppModule.punchlist,
+      AppModule.changeOrders,
       AppModule.timekeeping,
       AppModule.timeCards,
       AppModule.dailyLogs,

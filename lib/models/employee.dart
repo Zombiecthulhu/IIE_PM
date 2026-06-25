@@ -1,3 +1,4 @@
+import '../core/constants.dart';
 import 'baserow_parsing.dart';
 
 /// Lightweight read of a row in Employees (745). We carry only what the
@@ -12,6 +13,7 @@ class Employee {
     required this.email,
     required this.phone,
     required this.active,
+    this.timeClockPin = '',
   });
 
   final int id;
@@ -22,6 +24,8 @@ class Employee {
   final String email;
   final String phone;
   final bool active;
+  /// 4-digit PIN for kiosk self-identification (office admin sets on 745).
+  final String timeClockPin;
 
   factory Employee.fromJson(Map<String, dynamic> json) {
     return Employee(
@@ -33,6 +37,7 @@ class Employee {
       email: asString(json['Email']),
       phone: asString(json['Phone number']),
       active: asBool(json['Active']),
+      timeClockPin: asString(json[AppConstants.employeeTimeClockPinField]),
     );
   }
 }

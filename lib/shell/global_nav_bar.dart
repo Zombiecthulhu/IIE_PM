@@ -274,8 +274,12 @@ class _MenuButton extends ConsumerWidget {
           Icons.playlist_add_check_circle_outlined,
           'Punchlist',
         ),
+        mi(
+          AppModule.changeOrders,
+          Icons.published_with_changes_outlined,
+          'Change Order Log',
+        ),
         mi(AppModule.timekeeping, Icons.fact_check_outlined, 'Timekeeping'),
-        mi(AppModule.timeCards, Icons.access_time, 'Time Cards'),
         mi(AppModule.dailyLogs, Icons.event_note_outlined, 'Daily Logs'),
         mi(AppModule.calendar, Icons.calendar_month_outlined, 'Calendar'),
         mi(

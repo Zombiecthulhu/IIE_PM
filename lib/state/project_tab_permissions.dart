@@ -28,9 +28,14 @@ bool canViewProjectFinancials(AuthState auth) {
 Set<ProjectTab> allowedProjectTabs(AuthState auth) {
   final tabs = ProjectTab.values.toSet();
   if (canViewProjectFinancials(auth)) return tabs;
-  return tabs
+  tabs
     ..remove(ProjectTab.financial)
     ..remove(ProjectTab.scheduleOfValues);
+  // Foreman keeps a read-only Change Orders view; other field roles do not.
+  if (auth.employeeRole.trim() != 'Foreman') {
+    tabs.remove(ProjectTab.changeOrders);
+  }
+  return tabs;
 }
 
 /// Returns [tab] when allowed, otherwise [ProjectTab.summary].
